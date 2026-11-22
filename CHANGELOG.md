@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Earnings reminder (#3): an opt-in push on the trading day before a stock reports (Friday for Monday), for the whole watchlist (Account → Notifications) or per stock (alert dialog). Sent once per report and user, in the device language, with before/after market if known. Apply the new migration and redeploy the `alerts` function.
+
 ## [1.2.0] – 2026-12-01
 
 ### Added
