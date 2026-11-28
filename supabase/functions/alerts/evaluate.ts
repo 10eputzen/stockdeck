@@ -19,6 +19,16 @@ export type NewEvent = { user_id: string; rule_id: string; kind: string; symbol:
 export type UserHoldings = Map<string, { hs: Holding[]; txs: (Tx & { isin: string | null })[] }>;
 
 /** Berliner Datum und ob gerade gehandelt wird (Mo–Fr 8:00–22:15, deckt Xetra und US-Börsen ab). */
+/**
+ * Keeps only the rules of users whose e-mail is still on the access list (#16), compared
+ * case-insensitively like is_allowed(). Revoked accounts keep their data but get no more pushes.
+ */
+export function rulesOfAllowedUsers(rules: Rule[], users: { id: string; email?: string | null }[], allowedEmails: string[]): Rule[] {
+  const allowed = new Set(allowedEmails.map((e) => e.trim().toLowerCase()));
+  const ok = new Set(users.filter((u) => u.email && allowed.has(u.email.trim().toLowerCase())).map((u) => u.id));
+  return rules.filter((r) => ok.has(r.user_id));
+}
+
 export function berlinNow(now = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })

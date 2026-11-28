@@ -7,7 +7,7 @@ import { getQuotes } from "../_shared/finnhub.ts";
 import { getFx } from "../_shared/portfolio.ts";
 import { holdings, type Tx } from "../_shared/positions.ts";
 import { isAllowedOrigin } from "../_shared/cors.ts";
-import { berlinNow, evaluateRules, type Push, type Quote, type Rule } from "./evaluate.ts";
+import { berlinNow, evaluateRules, rulesOfAllowedUsers, type Push, type Quote, type Rule } from "./evaluate.ts";
 import { asLang, TEXTS, type Lang } from "./texts.ts";
 
 
@@ -35,12 +35,30 @@ async function sendToUser(admin: SupabaseClient, userId: string, msg: Push): Pro
   return sent;
 }
 
+/** All accounts (id and e-mail), page by page. */
+async function listUsers(admin: SupabaseClient): Promise<{ id: string; email?: string | null }[]> {
+  const out: { id: string; email?: string | null }[] = [];
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    out.push(...data.users.map((u) => ({ id: u.id, email: u.email })));
+    if (data.users.length < 1000) return out;
+  }
+}
+
+async function listAllowedEmails(admin: SupabaseClient): Promise<string[]> {
+  const { data, error } = await admin.from("allowed_emails").select("email");
+  if (error) throw error;
+  return (data ?? []).map((a) => a.email as string);
+}
+
 async function run(admin: SupabaseClient) {
   const { date: today } = berlinNow();
   const { data: rules, error } = await admin.from("alert_rules").select("id, user_id, kind, symbol, threshold, params").eq("active", true);
   if (error) throw error;
   if (!rules?.length) return { rules: 0, fired: 0 };
-  const all = rules as Rule[];
+  const all = rulesOfAllowedUsers(rules as Rule[], await listUsers(admin), await listAllowedEmails(admin));
+  if (!all.length) return { rules: 0, fired: 0 };
 
   // Positionen nur für Nutzer mit Finanzplan-Regeln
   const fpUsers = [...new Set(all.filter((r) => r.kind.startsWith("finanzplan")).map((r) => r.user_id))];

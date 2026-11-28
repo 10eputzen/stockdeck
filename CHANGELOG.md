@@ -32,6 +32,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Alerts (#16): accounts whose access was revoked get no more alert pushes; the alert run only evaluates rules of users still on the access list. Redeploy the `alerts` function.
 - Trade Republic connector (#23): IPO allotments arrive as buys once pytr 0.4.11 or newer is installed; the connector README says how to install it before the release.
 
 ## [1.1.0] – 2026-11-14

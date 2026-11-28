@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { holdings, type Tx } from '../_shared/positions.ts'
-import { berlinNow, evaluateRules, type Quote, type Rule, type UserHoldings } from './evaluate.ts'
+import { berlinNow, evaluateRules, rulesOfAllowedUsers, type Quote, type Rule, type UserHoldings } from './evaluate.ts'
 
 const today = '2026-11-20'
 const rule = (r: Partial<Rule>): Rule => ({ id: 'r1', user_id: 'u1', kind: 'price_above', symbol: 'AAPL', threshold: 100, params: {}, ...r })
@@ -114,5 +114,26 @@ describe('berlinNow', () => {
     expect(berlinNow(new Date('2026-11-21T12:00:00Z')).open).toBe(false)
     expect(berlinNow(new Date('2026-11-20T21:15:00Z')).open).toBe(true)
     expect(berlinNow(new Date('2026-11-20T21:16:00Z')).open).toBe(false)
+  })
+})
+
+describe('access list', () => {
+  const users = [
+    { id: 'u1', email: 'Erika@Example.org' },
+    { id: 'u2', email: 'max@example.org' },
+    { id: 'u3', email: null },
+  ]
+  const rules = [rule({ id: 'r1', user_id: 'u1' }), rule({ id: 'r2', user_id: 'u2' }), rule({ id: 'r3', user_id: 'u3' }), rule({ id: 'r4', user_id: 'gone' })]
+
+  it('skips the rules of users whose access was revoked', () => {
+    expect(rulesOfAllowedUsers(rules, users, ['erika@example.org']).map((r) => r.id)).toEqual(['r1'])
+  })
+
+  it('compares e-mails case-insensitively', () => {
+    expect(rulesOfAllowedUsers(rules, users, [' MAX@example.org', 'erika@example.org']).map((r) => r.id)).toEqual(['r1', 'r2'])
+  })
+
+  it('evaluates nothing when the access list is empty', () => {
+    expect(rulesOfAllowedUsers(rules, users, [])).toEqual([])
   })
 })
