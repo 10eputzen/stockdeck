@@ -30,6 +30,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Segmented controls size to their number of buttons (the Today/Total switch no longer has an empty third slot).
 - Tests for the Edge Functions (#7): alert rule evaluation (price above/below, daily move, take-profit/stop, dedupe keys) and the MCP checks (key extraction, OAuth vs. API key, origin, protocol version, rate limit, user scoping of every query) now run with `npm test`, so CI covers them on every pull request. The pure logic moved into `alerts/evaluate.ts` and `mcp/guard.ts`; behaviour is unchanged.
 
+### Fixed
+
+- Trade Republic connector (#23): IPO allotments arrive as buys once pytr 0.4.11 or newer is installed; the connector README says how to install it before the release.
+
 ## [1.1.0] – 2026-11-14
 
 ### Added

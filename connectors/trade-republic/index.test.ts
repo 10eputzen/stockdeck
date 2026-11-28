@@ -46,6 +46,18 @@ describe('Trade Republic connector', () => {
     expect(out).not.toContain('DE00123456780000000000')
   })
 
+  it('imports an IPO allotment as a buy (pytr 0.4.11+ exports it like any other buy)', () => {
+    // Allotment with fractional shares and a fee; the refunded part of the subscription is not in the row
+    const ipo = line({ ...base, Date: '2026-04-02T08:00:00', Type: 'Buy', Value: -76.5, ISIN: 'US0000000003', Shares: 1.5, Fees: 1, Taxes: null })
+    const out = parseExport(ipo)
+    expect(out.skipped).toEqual([])
+    const [row] = normalize('trade-republic', out.rows).rows
+    expect(row).toMatchObject({ type: 'buy', date: '2026-04-02', isin: 'US0000000003', quantity: 1.5, amount: 75.5, fees: 1 })
+    // The duplicate id depends only on the transaction, so a buy entered by hand with this id is not imported twice
+    expect(row.id).toBe(normalize('trade-republic', parseExport(ipo).rows).rows[0].id)
+    expect(row.id).toMatch(/^trade-republic:[a-z0-9]+-1$/)
+  })
+
   it('reads only ISIN and quantity from the holdings file', () => {
     const h = parseHoldings('Name;ISIN;quantity;price;avgCost;netValue\nDemo Corp;US0000000001;1.5;10;9;15\n')
     expect([...h]).toEqual([['US0000000001', 1.5]])
