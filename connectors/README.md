@@ -42,7 +42,7 @@ Only the connectors below exist, and only Trade Republic is tested and maintaine
 
 | Bank | Id | Bank tool | Notes |
 | --- | --- | --- | --- |
-| Trade Republic | `trade-republic` (`tr`) | [pytr](https://github.com/pytr-org/pytr) (`pipx install pytr`) | Login with phone number and PIN, confirmed in the app. Credentials are never stored (no `--store_credentials`). Pending orders without shares are skipped. |
+| Trade Republic | `trade-republic` (`tr`) | [pytr](https://github.com/pytr-org/pytr) (`pipx install pytr`) | Login with phone number and PIN, confirmed in the app. Credentials are never stored (no `--store_credentials`). Pending orders without shares are skipped. IPO allotments need pytr 0.4.11 or newer (until it is on PyPI: `pipx install --force git+https://github.com/pytr-org/pytr`); older versions log `Ignoring unknown event "… IPO Zuteilung"` and leave them out. |
 
 ## Adding a bank
 
