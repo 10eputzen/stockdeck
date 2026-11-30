@@ -95,15 +95,22 @@ async function secret(name, { optional = false } = {}) {
   return Buffer.from(data.payload.data, "base64").toString("utf8").trim();
 }
 
+/** Ein abgeschnittener Key (nur das Präfix) würde den Bundle-Check bestehen und die App lahmlegen. */
+const validKey = (k) => /^sb_publishable_[A-Za-z0-9_-]{20,}$/.test(k ?? "");
+
 async function publishableKey() {
-  if (conf("VITE_SUPABASE_PUBLISHABLE_KEY")) return conf("VITE_SUPABASE_PUBLISHABLE_KEY");
+  const given = conf("VITE_SUPABASE_PUBLISHABLE_KEY");
+  if (given) {
+    if (!validKey(given)) fail("VITE_SUPABASE_PUBLISHABLE_KEY ist kein vollständiger publishable Key.");
+    return given;
+  }
   const token = conf("SUPABASE_ACCESS_TOKEN") || (await secret("supabase-access-token"));
   const res = await fetch(`https://api.supabase.com/v1/projects/${REF}/api-keys?reveal=true`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) fail(`Supabase-API-Keys: HTTP ${res.status}`);
   const key = (await res.json()).find((k) => k.type === "publishable")?.api_key;
-  if (!key?.startsWith("sb_publishable_")) fail("Kein publishable Key im Supabase-Projekt gefunden.");
+  if (!validKey(key)) fail("Kein publishable Key im Supabase-Projekt gefunden.");
   return key;
 }
 
