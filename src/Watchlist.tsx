@@ -3,6 +3,8 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { lazy, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { COL_GAP, gridTemplate, useColumns } from "./lib/columns";
+import { applyExt } from "./lib/extQuote";
+import { usePreferExt } from "./lib/settings";
 import type { SharedItem, WatchItem } from "./lib/supabase";
 import { useLocation, useNarrow, type Route } from "./lib/nav";
 import type { ToastState } from "./Toast";
@@ -67,7 +69,7 @@ export function Watchlist({
     setSharedLists,
     sharedItems,
     setSharedItems,
-    quotes,
+    quotes: rawQuotes,
     profiles,
     events,
     signals,
@@ -78,6 +80,9 @@ export function Watchlist({
     refreshing,
   } = useWatchlistData(userId);
   const [cols, setCols, previewCols] = useColumns(userId);
+  // Einstellung „Vor-/nachbörslichen Kurs als Standard“ gilt für Liste, Detail und Depot
+  const [preferExt, setPreferExt] = usePreferExt(userId);
+  const quotes = useMemo(() => applyExt(rawQuotes, preferExt), [rawQuotes, preferExt]);
   const [toast, setToast] = useState<ToastState>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState<string | null>(null);
@@ -280,6 +285,7 @@ export function Watchlist({
             key={loc.symbol}
             symbol={loc.symbol}
             quote={quotes[loc.symbol]}
+            preferExt={preferExt}
             profile={profiles[loc.symbol]}
             onList={existing.includes(loc.symbol)}
             onBack={back}
@@ -303,6 +309,7 @@ export function Watchlist({
           <PortfolioPage
             userId={userId}
             narrow={narrow}
+            preferExt={preferExt}
             onOpen={open}
             onToast={(text) => setToast({ text })}
           />
@@ -317,6 +324,8 @@ export function Watchlist({
           admin={admin}
           cols={cols}
           setCols={setCols}
+          preferExt={preferExt}
+          setPreferExt={setPreferExt}
           onToast={(text) => setToast({ text })}
           onOpen={open}
           onAddGroup={async () => {

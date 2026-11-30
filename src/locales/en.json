@@ -84,6 +84,9 @@
     "txTransferOut": "Transfer out"
   },
   "watchlist": {
+    "pricesSection": "Prices",
+    "preferExt": "Use pre- and after-market price by default",
+    "preferExtHint": "Outside US trading hours, price, value and gain/loss use the pre- or after-market price everywhere. Off: the closing price counts and the other price is shown in addition.",
     "noAccessTitle": "No access",
     "noAccessText": "This account is not yet enabled for Stockdeck.",
     "ungrouped": "Ungrouped",
@@ -204,6 +207,7 @@
     "errMove": "Move could not be saved."
   },
   "portfolio": {
+    "extPrices": "Values use pre- or after-market prices",
     "loadError": "Could not load portfolio.",
     "newDepotTitle": "New portfolio",
     "nameLabel": "Name",
@@ -374,6 +378,7 @@
     }
   },
   "detail": {
+    "closePrice": "Close",
     "sectionLabel": "{{symbol}} Details",
     "backToList": "Back to list",
     "back": "Back",

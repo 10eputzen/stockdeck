@@ -12,6 +12,7 @@ import {
   type Quote,
 } from './lib/supabase'
 import { Logo } from './ui/Logo'
+import { withExt } from './lib/extQuote'
 import { isUs } from './lib/symbols'
 import { dirOf } from './lib/format'
 import { EarningsText, MetricsView } from './detail/Metrics'
@@ -25,6 +26,7 @@ import { Notes } from './detail/Notes'
 export function Detail({
   symbol,
   quote,
+  preferExt,
   profile,
   onList,
   onBack,
@@ -32,6 +34,8 @@ export function Detail({
 }: {
   symbol: string
   quote?: Quote
+  /** Einstellung: vor-/nachbörslichen Kurs als Standard (für selbst geholte Kurse) */
+  preferExt?: boolean
   profile?: Profile
   onList: boolean
   onBack: () => void
@@ -40,7 +44,7 @@ export function Detail({
   const { t } = useTranslation()
   const [ownQ, setQ] = useState<Quote>()
   const [ownP, setP] = useState<Profile>()
-  const q = quote ?? ownQ
+  const q = quote ?? (ownQ && preferExt ? withExt(ownQ) : ownQ)
   const p = profile ?? ownP
   const [tab, setTab] = useState<'chart' | 'news' | 'kennzahlen' | 'signale' | 'position' | 'notizen'>('chart')
   const [ev, setEv] = useState<EarningsEvent | null>()
@@ -111,7 +115,12 @@ export function Detail({
           <span className="sk sk-text" style={{ width: 110 }} />
         )}
         <span className="muted small ext-line">
-          {q?.ext_session && q.ext_price != null && q.ext_change_pct != null ? (
+          {q?.ext_applied && q.close_price != null ? (
+            <>
+              {q.ext_applied === 'pre' ? t('detail.preMarket') : t('detail.afterHours')} · {t('detail.closePrice')}{' '}
+              {price(q.currency).format(q.close_price)}
+            </>
+          ) : q?.ext_session && q.ext_price != null && q.ext_change_pct != null ? (
             <>
               {q.ext_session === 'pre' ? t('detail.preMarket') : t('detail.afterHours')} {price(q.currency).format(q.ext_price)}{' '}
               <span className={`extchg ${dirOf(q.ext_change_pct)}`}>({pct.format(q.ext_change_pct / 100)})</span>

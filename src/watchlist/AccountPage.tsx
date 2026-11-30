@@ -15,6 +15,8 @@ export function AccountPage({
   admin,
   cols,
   setCols,
+  preferExt,
+  setPreferExt,
   onToast,
   onOpen,
   onAddGroup,
@@ -26,6 +28,8 @@ export function AccountPage({
   admin?: boolean;
   cols: Columns;
   setCols: (c: Columns) => void;
+  preferExt: boolean;
+  setPreferExt: (on: boolean) => void;
   onToast: (text: string) => void;
   onOpen: (symbol: string) => void;
   onAddGroup: () => void;
@@ -61,6 +65,16 @@ export function AccountPage({
       <h2 className="mh2">{t("watchlist.displaySection")}</h2>
       <div className="mcard checks" role="group" aria-label={t("watchlist.displayedValues")}>
         <ColumnList cols={cols} onChange={setCols} mobile />
+      </div>
+      <h2 className="mh2">{t("watchlist.pricesSection")}</h2>
+      <div className="mcard checks">
+        <label className="withhint">
+          <input type="checkbox" checked={preferExt} onChange={(e) => setPreferExt(e.target.checked)} />
+          <span>
+            {t("watchlist.preferExt")}
+            <span className="muted small hintline">{t("watchlist.preferExtHint")}</span>
+          </span>
+        </label>
       </div>
       <div className="mcard">
         <button className="mitem danger" onClick={onSignOut}>

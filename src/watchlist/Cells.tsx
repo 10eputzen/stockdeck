@@ -60,8 +60,9 @@ export function Cells({
     ),
     price: cols.price && (
       <span className="cell num" data-testid="price">
+        {q?.ext_applied && <ExtIcon session={q.ext_applied} />}
         {q ? price(q.currency).format(q.price) : <Sk w={72} />}
-        {cols.ext && q?.ext_session && q.ext_price != null && (
+        {cols.ext && !q?.ext_applied && q?.ext_session && q.ext_price != null && (
           <span
             className={`ext ${dirOf(q.ext_change_pct)}`}
             data-testid="ext"
@@ -137,7 +138,12 @@ export function MobileCells({
         </span>
       </span>
       <span className="mright num">
-        {cols.price && <span className="mprice">{q ? price(q.currency).format(q.price) : <Sk w={64} />}</span>}
+        {cols.price && (
+          <span className="mprice">
+            {q?.ext_applied && <ExtIcon session={q.ext_applied} />}
+            {q ? price(q.currency).format(q.price) : <Sk w={64} />}
+          </span>
+        )}
         {showPill &&
           (q ? (
             <span className={`pill ${dirOf(q.change)}`}>
@@ -148,7 +154,7 @@ export function MobileCells({
           ) : (
             <Sk w={72} />
           ))}
-        {cols.ext && q?.ext_session && q.ext_price != null && (
+        {cols.ext && !q?.ext_applied && q?.ext_session && q.ext_price != null && (
           <span className={`ext ${dirOf(q.ext_change_pct)}`}>
             <ExtIcon session={q.ext_session} />{price(q.currency).format(q.ext_price)}
           </span>

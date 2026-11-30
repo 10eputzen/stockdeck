@@ -176,3 +176,4 @@ button.pf-legend-row:hover { background: var(--hover); }
   .pf-alloc-body { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .pf-legend { width: 100%; }
 }
+.pf-exthint { margin: -4px 4px 12px; }

@@ -88,3 +88,6 @@
   }
   body:has(.sheet) { overflow: hidden; }
 }
+.mcard.checks label.withhint { align-items: flex-start; padding: 10px; }
+.mcard.checks label.withhint input { margin-top: 3px; }
+.hintline { display: block; margin-top: 2px; }

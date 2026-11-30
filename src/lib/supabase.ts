@@ -24,6 +24,10 @@ export type Quote = {
   ext_time: string | null
   /** USD bei US-Werten, sonst Landeswährung (Yahoo) */
   currency?: string | null
+  /** Nur im Browser: Kurs ist der vor-/nachbörsliche Preis (Einstellung), siehe `withExt` */
+  ext_applied?: 'pre' | 'post'
+  /** Nur im Browser: der ersetzte Schlusskurs */
+  close_price?: number
 }
 
 export type Profile = { symbol: string; name: string | null; logo_url: string | null }

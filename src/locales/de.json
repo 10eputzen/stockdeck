@@ -84,6 +84,9 @@
     "txTransferOut": "Ausbuchung"
   },
   "watchlist": {
+    "pricesSection": "Kurse",
+    "preferExt": "Vor- und nachbörslichen Kurs als Standard",
+    "preferExtHint": "Außerhalb der US-Handelszeit rechnen Kurs, Wert und Gewinn/Verlust überall mit dem vor- bzw. nachbörslichen Kurs. Aus: Es zählt der Schlusskurs, der andere Kurs steht nur zusätzlich da.",
     "noAccessTitle": "Kein Zugang",
     "noAccessText": "Dieses Konto ist für Stockdeck noch nicht freigeschaltet.",
     "ungrouped": "Ohne Gruppe",
@@ -204,6 +207,7 @@
     "errMove": "Verschieben konnte nicht gespeichert werden."
   },
   "portfolio": {
+    "extPrices": "Werte mit vor- bzw. nachbörslichen Kursen gerechnet",
     "loadError": "Portfolio konnte nicht geladen werden.",
     "newDepotTitle": "Neues Depot",
     "nameLabel": "Name",
@@ -374,6 +378,7 @@
     }
   },
   "detail": {
+    "closePrice": "Schlusskurs",
     "sectionLabel": "{{symbol}} Details",
     "backToList": "Zurück zur Liste",
     "back": "Zurück",

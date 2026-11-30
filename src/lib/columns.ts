@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { readCache, writeCache } from './cache'
-import { supabase } from './supabase'
+import { loadSettings, saveSettings } from './settings'
 
 export type ColumnKey = 'logo' | 'symbol' | 'name' | 'price' | 'ext' | 'chg_abs' | 'chg_pct' | 'range' | 'analyst' | 'earnings'
 
@@ -74,8 +74,6 @@ export function toggleColumn(cols: Columns, key: ColumnKey): Columns {
   return next
 }
 
-type Settings = { columns?: Partial<Columns> }
-
 /** Spaltenauswahl: sofort aus dem Browser, dann aus der Datenbank (gilt auf allen Geräten). */
 export function useColumns(userId: string) {
   const cacheKey = `columns:${userId}`
@@ -87,29 +85,24 @@ export function useColumns(userId: string) {
   }))
 
   useEffect(() => {
-    supabase
-      .from('user_settings')
-      .select('settings')
-      .maybeSingle()
-      .then(({ data }) => {
-        const saved = (data?.settings as Settings | undefined)?.columns
-        if (!saved) return
-        const next = { ...DEFAULT_COLUMNS, ...saved, order: cleanOrder(saved.order), widths: cleanWidths(saved.widths) }
-        setColumns(next)
-        writeCache(cacheKey, next)
-      })
-  }, [cacheKey])
+    let live = true
+    loadSettings(userId).then((s) => {
+      const saved = s.columns as Partial<Columns> | undefined
+      if (!live || !saved) return
+      const next = { ...DEFAULT_COLUMNS, ...saved, order: cleanOrder(saved.order), widths: cleanWidths(saved.widths) }
+      setColumns(next)
+      writeCache(cacheKey, next)
+    })
+    return () => {
+      live = false
+    }
+  }, [userId, cacheKey])
 
   const update = useCallback(
     (next: Columns) => {
       setColumns(next)
       writeCache(cacheKey, next)
-      supabase
-        .from('user_settings')
-        .upsert({ user_id: userId, settings: { columns: next }, updated_at: new Date().toISOString() })
-        .then(({ error }) => {
-          if (error) console.error('Einstellungen nicht gespeichert', error)
-        })
+      void saveSettings(userId, { columns: next })
     },
     [cacheKey, userId],
   )

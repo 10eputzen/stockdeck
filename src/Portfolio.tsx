@@ -4,6 +4,7 @@ import { holdings, sum, valuate } from '../supabase/functions/_shared/positions.
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
 import { exportCsv } from './lib/csv'
+import { applyExt } from './lib/extQuote'
 import { eur, pct } from './lib/format'
 import {
   fetchFx,
@@ -94,11 +95,14 @@ function usePortfolio(userId: string) {
 export function PortfolioPage({
   userId,
   narrow,
+  preferExt,
   onOpen,
   onToast,
 }: {
   userId: string
   narrow: boolean
+  /** Einstellung: außerhalb der Handelszeit mit dem vor-/nachbörslichen Kurs rechnen */
+  preferExt: boolean
   onOpen: (symbol: string) => void
   onToast: (text: string) => void
 }) {
@@ -121,11 +125,14 @@ export function PortfolioPage({
   }
   const { confirm, prompt } = useDialogs()
   const [dialog, setDialog] = useState<null | 'tx' | 'csv'>(null)
+  const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
   const view = useMemo(() => {
-    if (!data) return null
+    if (!data || !quotes) return null
     const hs = holdings(data.txs, data.fx)
-    return valuate(hs, data.quotes, data.fx)
-  }, [data])
+    return valuate(hs, quotes, data.fx)
+  }, [data, quotes])
+  // Hinweis, sobald ein gehaltener Wert mit dem vor-/nachbörslichen Kurs bewertet ist
+  const extUsed = !!view?.positions.some((p) => quotes?.[p.symbol]?.ext_applied)
 
   async function toggle(p: Portfolio) {
     setData((d) => d && { ...d, portfolios: d.portfolios.map((x) => (x.id === p.id ? { ...x, collapsed: !x.collapsed } : x)) })
@@ -214,8 +221,9 @@ export function PortfolioPage({
       {error && <p className="error small">{error}</p>}
 
       <TotalsCard t={view?.totals} />
+      {extUsed && <p className="muted small pf-exthint">{t('portfolio.extPrices')}</p>}
 
-      {(!data || data.txs.length > 0) && <HistoryCard userId={userId} txs={data?.txs} fx={data?.fx} quotes={data?.quotes} />}
+      {(!data || data.txs.length > 0) && <HistoryCard userId={userId} txs={data?.txs} fx={data?.fx} quotes={quotes} />}
 
       {empty ? (
         <div className="mcard pf-empty">
