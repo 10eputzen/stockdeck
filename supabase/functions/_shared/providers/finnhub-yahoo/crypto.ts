@@ -1,9 +1,9 @@
 // Kryptowerte (BTC-EUR, ETH-USD …): Kurse und Charts kommen wie bei Nicht-US-Werten von Yahoo,
 // Namen und Logos von CoinGecko (öffentliche API ohne Schlüssel), News aus Finnhubs Krypto-Kategorie.
 import { yahooQuote, type YahooHit } from "./yahoo.ts";
-import { cryptoBase, cryptoName, isCryptoSymbol, pairsFor, type PairCurrency } from "./cryptoPairs.ts";
+import { cryptoBase, cryptoName, isCryptoSymbol, pairsFor, type PairCurrency } from "../../cryptoPairs.ts";
 
-export { cryptoBase, cryptoName, cryptoQuery, isCryptoSymbol } from "./cryptoPairs.ts";
+export { cryptoBase, cryptoName, cryptoQuery, isCryptoSymbol } from "../../cryptoPairs.ts";
 
 /**
  * Krypto-Treffer der Yahoo-Suche: je Coin das Euro- und das Dollar-Paar (BTC-EUR, BTC-USD),

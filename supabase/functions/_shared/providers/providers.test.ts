@@ -1,0 +1,108 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { selectProvider } from './select.ts'
+import type { MarketProvider } from './types.ts'
+
+// Die Anbieter-Module laufen unter Deno; für die Tests reicht ein kleiner Ersatz
+vi.stubGlobal('Deno', { env: { get: () => undefined } })
+
+let PROVIDERS: Record<string, MarketProvider>
+beforeAll(async () => {
+  PROVIDERS = (await import('./index.ts')).PROVIDERS
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+function stubFetch(routes: [RegExp, unknown][]) {
+  const calls: string[] = []
+  vi.stubGlobal('Deno', { env: { get: () => undefined } })
+  vi.stubGlobal('fetch', async (input: string | URL) => {
+    const url = String(input)
+    calls.push(url)
+    const hit = routes.find(([re]) => re.test(url))
+    return hit ? json(hit[1]) : new Response('not found', { status: 404 })
+  })
+  return calls
+}
+
+describe('selectProvider', () => {
+  const a = { id: 'default' } as MarketProvider
+  const b = { id: 'other' } as MarketProvider
+  it('uses the default without a name', () => {
+    expect(selectProvider(undefined, { default: a, other: b })).toBe(a)
+    expect(selectProvider('  ', { default: a, other: b })).toBe(a)
+  })
+  it('picks the named provider', () => {
+    expect(selectProvider('other', { default: a, other: b })).toBe(b)
+  })
+  it('fails loudly on an unknown name', () => {
+    expect(() => selectProvider('nope', { default: a })).toThrow(/MARKET_PROVIDER "nope" unknown, available: default/)
+  })
+})
+
+describe('default provider (Finnhub + Yahoo)', () => {
+  it('implements every method of the interface', () => {
+    const p = PROVIDERS.default
+    expect(p.id).toBe('default')
+    for (const m of ['quote', 'search', 'chart', 'news', 'profile', 'earnings', 'metrics', 'signals', 'isins'] as const) {
+      expect(typeof p[m]).toBe('function')
+    }
+  })
+
+  it('maps a Finnhub quote for US stocks', async () => {
+    stubFetch([
+      [/finnhub\.io\/api\/v1\/quote\?symbol=AAPL/, { c: 200, d: 2, dp: 1.01, pc: 198, h: 201, l: 197, t: 1764000000 }],
+      [/query1\.finance\.yahoo\.com/, { chart: { result: [] } }],
+    ])
+    const q = await PROVIDERS.default.quote('AAPL')
+    expect(q).toMatchObject({ symbol: 'AAPL', price: 200, change: 2, change_pct: 1.01, prev_close: 198, currency: 'USD', ext_session: null })
+    expect(q?.quote_time).toBe(new Date(1764000000 * 1000).toISOString())
+  })
+
+  it('returns null for symbols Finnhub does not know', async () => {
+    stubFetch([[/finnhub\.io\/api\/v1\/quote/, { c: 0, pc: 0 }], [/yahoo/, {}]])
+    expect(await PROVIDERS.default.quote('ZZZZ')).toBeNull()
+  })
+
+  it('quotes other exchanges via Yahoo and converts pence to pounds', async () => {
+    const calls = stubFetch([
+      [/query1\.finance\.yahoo\.com\/v8\/finance\/chart\/VOD\.L/, {
+        chart: { result: [{ meta: { regularMarketPrice: 7000, chartPreviousClose: 6900, currency: 'GBp', regularMarketDayHigh: 7100, regularMarketDayLow: 6950 } }] },
+      }],
+    ])
+    const q = await PROVIDERS.default.quote('VOD.L')
+    expect(q).toMatchObject({ symbol: 'VOD.L', price: 70, prev_close: 69, currency: 'GBP', day_high: 71 })
+    expect(calls.some((u) => u.includes('finnhub'))).toBe(false)
+  })
+
+  it('has no earnings dates outside the US and asks nobody', async () => {
+    const calls = stubFetch([])
+    expect(await PROVIDERS.default.earnings('SAP.DE')).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('reads the next earnings date from Finnhub', async () => {
+    stubFetch([[/calendar\/earnings/, { earningsCalendar: [{ date: '2027-02-01', hour: 'amc', quarter: 4, year: 2026, epsEstimate: 1.5 }] }]])
+    expect(await PROVIDERS.default.earnings('AAPL')).toEqual({
+      next_date: '2027-02-01', hour: 'amc', quarter: 4, fiscal_year: 2026, eps_estimate: 1.5, revenue_estimate: null,
+    })
+  })
+})
+
+describe('functions outside providers/', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url))
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const p = join(dir, f)
+      if (statSync(p).isDirectory()) return p.endsWith('providers') ? [] : files(p)
+      return p.endsWith('.ts') && !p.endsWith('.test.ts') ? [p] : []
+    })
+
+  it('talk to market data only through the provider', () => {
+    const direct = files(root).filter((f) => /finnhub\.io|finance\.yahoo\.com|FINNHUB_API_KEY|openfigi/i.test(readFileSync(f, 'utf8')))
+    expect(direct).toEqual([])
+  })
+})

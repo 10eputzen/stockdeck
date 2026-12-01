@@ -2,8 +2,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { getQuotes } from "./finnhub.ts";
 import { holdings, sum, valuate, type FxRates, type Tx } from "./positions.ts";
-import { figiBatch, resolveIsin } from "./yahoo.ts";
-import { cryptoFromIsin } from "./crypto.ts";
+import { provider } from "./providers/index.ts";
 
 export const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 
@@ -36,16 +35,15 @@ export async function resolveIsins(admin: SupabaseClient, input: unknown[]) {
     if (age < (c.symbol ? HIT_DAYS : MISS_DAYS) * 86400_000) out.set(c.isin, c);
   }
   const missing = isins.filter((i) => !out.has(i));
-  // OpenFIGI: je Abfrage bis 10 ISINs; bei erreichtem Limit nicht als „nicht gefunden“ merken
+  // Je Abfrage bis 10 ISINs; ohne vollständige Antwort (z. B. Limit erreicht) nicht als „nicht gefunden“ merken
   const rows: { isin: string; symbol: string | null; name: string | null; fetched_at: string }[] = [];
   const transient: { isin: string; symbol: string | null; name: string | null }[] = [];
   for (let i = 0; i < missing.length; i += 10) {
     const chunk = missing.slice(i, i + 10);
-    const figi = await figiBatch(chunk).catch(() => null);
-    const found = await Promise.all(chunk.map(async (isin) => (await cryptoFromIsin(isin)) ?? (await resolveIsin(isin, figi?.get(isin) ?? []).catch(() => null))));
+    const { found, complete } = await provider().isins(chunk);
     chunk.forEach((isin, j) => {
       const r = { isin, symbol: found[j]?.symbol ?? null, name: found[j]?.name ?? null };
-      if (r.symbol || figi) rows.push({ ...r, fetched_at: new Date().toISOString() });
+      if (r.symbol || complete) rows.push({ ...r, fetched_at: new Date().toISOString() });
       else transient.push(r);
     });
   }
