@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.2.0] – 2026-12-01
+
 ### Added
 
 - Pre- and after-market price as default (Account → Prices, off by default): outside US trading hours the watchlist, stock page and portfolio use the pre- or after-market price for price, value, gain/loss and totals, like brokers do, marked with the sunrise/moon icon. The stock page then shows the closing price below. Off, the closing price counts and the pre-/after-market price is shown in addition as before. The choice is saved per account.
