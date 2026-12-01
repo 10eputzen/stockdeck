@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Earnings reminder (#3): an opt-in push on the trading day before a stock reports (Friday for Monday), for the whole watchlist (Account → Notifications) or per stock (alert dialog). Sent once per report and user, in the device language, with before/after market if known. Apply the new migration and redeploy the `alerts` function.
 
+### Changed
+
+- Swappable market data provider (#8): the Edge Functions now get all market data through one provider interface, chosen with the function secret `MARKET_PROVIDER` (default: Finnhub + Yahoo as before). How to add a licensed provider: `supabase/functions/_shared/providers/README.md`. Redeploy the `market`, `alerts` and `mcp` functions.
+
 ## [1.2.0] – 2026-12-01
 
 ### Added

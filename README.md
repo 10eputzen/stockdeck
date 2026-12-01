@@ -185,5 +185,5 @@ Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and
 ## License and data
 
 - Code: MIT, see `LICENSE`.
-- Finnhub's free tier and Yahoo chart data are for personal use only. If you run Stockdeck for other people, you need a data provider with a suitable license.
+- Finnhub's free tier and Yahoo chart data are for personal use only. If you run Stockdeck for other people, you need a data provider with a suitable license; the data source can be swapped, see [supabase/functions/_shared/providers](supabase/functions/_shared/providers/README.md).
 - Charts: [Lightweight Charts](https://github.com/tradingview/lightweight-charts) by TradingView (Apache 2.0).
