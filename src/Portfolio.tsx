@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { afterServerRefresh, staleSymbols } from './lib/staleQuotes'
+import { PullToRefresh } from './ui/PullToRefresh'
 import { useTranslation } from 'react-i18next'
 import { holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
@@ -33,6 +35,10 @@ type Data = {
 }
 
 
+/** Symbole in Blöcken zu 50 (Grenze der market-Function je Aufruf). */
+const chunk = (symbols: string[]) =>
+  Array.from({ length: Math.ceil(symbols.length / 50) }, (_, i) => symbols.slice(i * 50, i * 50 + 50))
+
 /** Letztes vollständiges Laden je Nutzer: ein Tab-Wechsel innerhalb von 30 s lädt nicht alles erneut. */
 const lastLoaded = new Map<string, number>()
 const RELOAD_MS = 30_000
@@ -57,9 +63,10 @@ function usePortfolio(userId: string) {
     const txs = tx.data as Transaction[]
     const rates = fx?.rates ?? readCache<Data>(key)?.fx ?? { EUR: 1 }
     const symbols = [...new Set(holdings(txs, rates).filter((h) => h.quantity > 0).map((h) => h.symbol))]
-    const chunks = Array.from({ length: Math.ceil(symbols.length / 50) }, (_, i) => symbols.slice(i * 50, i * 50 + 50))
+    const chunks = chunk(symbols)
     const [qs, ps] = await Promise.all([
-      Promise.all(chunks.map((c) => fetchQuotes(c).catch(() => []))).then((r) => r.flat()),
+      // Gespeicherte Kurse sofort, die veralteten unten kurz danach frisch
+      Promise.all(chunks.map((c) => fetchQuotes(c, { start: true }).catch(() => []))).then((r) => r.flat()),
       Promise.all(chunks.map((c) => fetchProfiles(c).catch(() => []))).then((r) => r.flat()),
     ])
     setError(null)
@@ -72,6 +79,12 @@ function usePortfolio(userId: string) {
       quotes: { ...(old?.quotes ?? {}), ...Object.fromEntries(qs.map((q) => [q.symbol, q])) },
       profiles: { ...(old?.profiles ?? {}), ...Object.fromEntries(ps.map((p) => [p.symbol, p])) },
     }))
+    const stale = staleSymbols(symbols, qs)
+    if (stale.length === 0) return
+    await afterServerRefresh()
+    const fresh = (await Promise.all(chunk(stale).map((c) => fetchQuotes(c).catch(() => [])))).flat()
+    if (fresh.length)
+      setData((old) => old && { ...old, quotes: { ...old.quotes, ...Object.fromEntries(fresh.map((q) => [q.symbol, q])) } })
   }, [key, t])
   const load = useCallback(async () => {
     setRefreshing(true)
@@ -184,6 +197,7 @@ export function PortfolioPage({
   return (
     <section className="pf">
       <div className={`refreshbar ${refreshing ? 'on' : ''}`} aria-hidden="true" />
+      <PullToRefresh onRefresh={load} enabled={narrow} />
       <div className="listhead">
         <h1>{t('portfolio.title')}</h1>
         <div className="seg" role="group" aria-label={t('portfolio.changeModeAria')}>

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Pull to refresh on the watchlist and the portfolio (touch devices). Automatic quote updates stay as before.
+
+### Changed
+
+- Faster start: the watchlist loads with one request instead of about ten, shows the stored quotes right away (even older ones) and fetches fresh quotes a few seconds later. Logos, earnings dates and analyst signals come in one more request. The portfolio also shows stored quotes first. The app no longer waits for the login token to be renewed before showing the cached list. Redeploy the `market` function before the frontend.
+
 ### Fixed
 
 - Portfolio "Today" now only counts moves of the current calendar day. Values that have not traded yet today (US stocks in the European morning, closed exchanges) count as 0 instead of repeating the previous session's move, so the total no longer jumps when the US market opens. With the pre/post-market setting, today's pre-market move counts. The MCP tool `list_portfolio` uses the same rule (day start in Europe/Berlin); redeploy the `mcp` function.

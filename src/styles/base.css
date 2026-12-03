@@ -284,3 +284,13 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .heat-price { font-size: 0.75rem; opacity: 0.8; }
 @media (max-width: 767px) { .heat-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .heat-tile { transition: none; } .heat-tile:hover { transform: none; } }
+
+/* Herunterziehen zum Neuladen: Kreis schwebt über dem Inhalt, nichts verschiebt sich */
+.ptr {
+  position: fixed; top: 0; left: 50%; z-index: 60; width: 36px; height: 36px; margin-left: -18px;
+  display: grid; place-items: center; border-radius: 50%; pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+  transform: translateY(calc(var(--pull) - 40px)); opacity: var(--progress);
+}
+.ptr svg { fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s ease; }
+.ptr.ready svg { stroke: var(--accent); transform: rotate(180deg); }

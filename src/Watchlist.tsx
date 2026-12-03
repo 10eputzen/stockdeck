@@ -16,6 +16,7 @@ import { byPos, containerOf, NONE } from "./watchlist/model";
 import { rowData } from "./watchlist/rowData";
 import { BottomNav, DeskTabs } from "./watchlist/Nav";
 import { PageView } from "./ui/PageView";
+import { PullToRefresh } from "./ui/PullToRefresh";
 import { Container, GroupSection, HeaderRow } from "./watchlist/Groups";
 import { SearchSheet, WatchHeader } from "./watchlist/Header";
 import { AccountPage } from "./watchlist/AccountPage";
@@ -340,6 +341,7 @@ export function Watchlist({
   return frame(
     <section>
       <div className={`refreshbar ${refreshing ? "on" : ""}`} aria-hidden="true" />
+      <PullToRefresh onRefresh={loadAll} enabled={narrow && !editMode} />
       <WatchHeader
         narrow={narrow}
         editMode={editMode}
