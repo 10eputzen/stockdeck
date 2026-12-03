@@ -3,10 +3,26 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL as string
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
 
+/** Ablage der Sitzung im Browser; gleicher Name wie der Standard von supabase-js, damit niemand abgemeldet wird. */
+const STORAGE_KEY = `sb-${new URL(url).hostname.split('.')[0]}-auth-token`
+
 export const supabase = createClient(url, key, {
   // Sitzung im Browser halten und still erneuern; PKCE statt Token im URL-Fragment
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: STORAGE_KEY },
 })
+
+/**
+ * Nutzer der gespeicherten Sitzung, ohne auf die Erneuerung des Tokens zu warten. Damit zeigt die App
+ * die Liste aus dem Browser-Cache sofort; ist die Sitzung ungültig, meldet supabase-js gleich danach ab.
+ */
+export function storedUser(): { id: string; email?: string } | null {
+  try {
+    const user = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')?.user
+    return typeof user?.id === 'string' ? { id: user.id, email: user.email } : null
+  } catch {
+    return null
+  }
+}
 
 export type Quote = {
   symbol: string
@@ -66,9 +82,44 @@ async function market<T>(body: object): Promise<T> {
   return data as T
 }
 
-/** `swr`: Server liefert bis 15 min alte Kurse sofort und erneuert im Hintergrund (für das Polling). */
-export const fetchQuotes = (symbols: string[], opts: { swr?: boolean } = {}) =>
-  market<{ quotes: Quote[] }>({ action: 'quotes', symbols, ...(opts.swr ? { swr: true } : {}) }).then((d) => d.quotes)
+/** HTTP-Status einer fehlgeschlagenen Function-Anfrage (`undefined` bei Netzfehlern). */
+export const httpStatus = (e: unknown): number | undefined => {
+  const ctx = (e as { context?: unknown } | null)?.context
+  return ctx instanceof Response ? ctx.status : undefined
+}
+
+export type StartData = {
+  admin: boolean
+  items: WatchItem[]
+  groups: Group[]
+  /** `null`: geteilte Listen gerade nicht lesbar, die eigene Liste gilt trotzdem */
+  sharedLists: SharedList[] | null
+  sharedItems: SharedItem[] | null
+  /** Gespeicherte Kurse, auch ältere; die frischen holt die App kurz danach */
+  quotes: Quote[]
+}
+
+/** App-Start in einem Aufruf: Liste, Gruppen, geteilte Listen, Admin-Recht und sofort verfügbare Kurse. */
+export const fetchStart = () => market<StartData>({ action: 'start' })
+
+/** Logos, Quartalstermine und Analysten-Signale in einem Aufruf. */
+export const fetchExtras = (symbols: string[]) =>
+  market<{ profiles: Profile[]; events: EarningsEvent[]; signals: Signals[] }>({ action: 'extras', symbols }).then((d) => ({
+    ...d,
+    profiles: d.profiles.map((p) => (p.logo_url?.startsWith('/') ? { ...p, logo_url: url + p.logo_url } : p)),
+  }))
+
+/**
+ * `swr`: Server liefert bis 15 min alte Kurse sofort und erneuert im Hintergrund (für das Polling).
+ * `start`: jeder gespeicherte Kurs sofort, egal wie alt (Seitenstart; frische Kurse danach holen).
+ */
+export const fetchQuotes = (symbols: string[], opts: { swr?: boolean; start?: boolean } = {}) =>
+  market<{ quotes: Quote[] }>({
+    action: 'quotes',
+    symbols,
+    ...(opts.swr ? { swr: true } : {}),
+    ...(opts.start ? { start: true } : {}),
+  }).then((d) => d.quotes)
 
 export const searchSymbols = (q: string) =>
   market<{ results: SearchResult[] }>({ action: 'search', q }).then((d) => d.results)

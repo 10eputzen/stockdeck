@@ -96,9 +96,11 @@ async function mirrorLogo(admin: SupabaseClient, symbol: string, url: string): P
  * Kurse beliebig vieler Symbole, intern in Blöcken zu MAX_SYMBOLS; `admin` = Service-Role (Cache-Schreibzugriff).
  * `swr`: Kurse bis SWR_SECONDS Alter sofort aus dem Cache liefern und im Hintergrund erneuern
  * (für das Polling der App, das so nicht auf Finnhub warten muss). Ohne `swr` immer frisch (Alarme, MCP).
+ * `start`: wie `swr`, aber jeder gespeicherte Kurs gilt, egal wie alt (App-Start: sofort etwas zeigen,
+ * die App holt die frischen Kurse kurz danach). Nur Symbole ganz ohne gespeicherten Kurs warten auf den Anbieter.
  */
-export const getQuotes = (admin: SupabaseClient, input: unknown[], opts: { swr?: boolean } = {}) =>
-  inChunks(input, (part) => quotesChunk(admin, part, opts.swr === true));
+export const getQuotes = (admin: SupabaseClient, input: unknown[], opts: { swr?: boolean; start?: boolean } = {}) =>
+  inChunks(input, (part) => quotesChunk(admin, part, opts.start ? Infinity : opts.swr ? SWR_SECONDS * 1000 : 0));
 
 const SWR_SECONDS = 15 * 60;
 
@@ -138,7 +140,8 @@ function inBackground(admin: SupabaseClient, symbols: string[]): void {
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(job);
 }
 
-async function quotesChunk(admin: SupabaseClient, symbols: string[], swr: boolean): Promise<Quote[]> {
+/** `maxAgeMs`: bis zu diesem Alter gilt ein gespeicherter Kurs sofort (Erneuerung im Hintergrund), 0 = immer frisch. */
+async function quotesChunk(admin: SupabaseClient, symbols: string[], maxAgeMs: number): Promise<Quote[]> {
   if (symbols.length === 0) return [];
 
   const { data: cached } = await admin.from("quotes").select("*").in("symbol", symbols);
@@ -147,9 +150,9 @@ async function quotesChunk(admin: SupabaseClient, symbols: string[], swr: boolea
     (cached ?? []).filter((q) => age(q) < CACHE_SECONDS * 1000).map((q) => [q.symbol, q]),
   );
 
-  if (swr) {
+  if (maxAgeMs > 0) {
     // Nicht zu alte Kurse sofort liefern, im Hintergrund erneuern; nur ganz alte oder fehlende abwarten
-    const usable = (cached ?? []).filter((q) => !fresh.has(q.symbol) && age(q) < SWR_SECONDS * 1000);
+    const usable = (cached ?? []).filter((q) => !fresh.has(q.symbol) && age(q) < maxAgeMs);
     inBackground(admin, usable.map((q) => q.symbol));
     for (const q of usable) fresh.set(q.symbol, q);
   }

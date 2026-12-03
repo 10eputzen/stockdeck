@@ -3,6 +3,8 @@
 //    | { action: "chart", symbol, range, before? } | { action: "news", symbol, offset? }
 //    | { action: "events" | "signals", symbols: string[] } | { action: "metrics", symbol }
 //    | { action: "fx" } | { action: "resolve", isins: string[] }
+//    | { action: "start" } (Liste, Gruppen, geteilte Listen, Admin-Recht, Kurse in einem Aufruf)
+//    | { action: "extras", symbols: string[] } (Logos, Quartalstermine, Signale in einem Aufruf)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getProfiles, getQuotes, searchSymbols, SYMBOL_RE } from "../_shared/finnhub.ts";
 import { getChart, getNewsPage, isRange, NEWS_PAGE } from "../_shared/history.ts";
@@ -10,6 +12,7 @@ import { getEvents, getMetrics } from "../_shared/fundamentals.ts";
 import { getFx, resolveIsins } from "../_shared/portfolio.ts";
 import { getSignals } from "../_shared/signals.ts";
 import { isAllowedOrigin } from "../_shared/cors.ts";
+import { getExtras, getStart, StartError } from "../_shared/start.ts";
 
 // Nur die eigene App darf aus dem Browser zugreifen (App-Domain inkl. Vorschau-Subdomains, lokal).
 const MAX_SYMBOLS = 200;
@@ -40,7 +43,7 @@ Deno.serve(async (req) => {
   const { data: allowed, error: authError } = await userClient.rpc("is_allowed");
   if (authError || allowed !== true) return json({ error: "forbidden" }, 403);
 
-  let body: { action?: string; symbols?: unknown; swr?: unknown; q?: unknown; symbol?: unknown; range?: unknown; before?: unknown; offset?: unknown; isins?: unknown };
+  let body: { action?: string; symbols?: unknown; swr?: unknown; start?: unknown; q?: unknown; symbol?: unknown; range?: unknown; before?: unknown; offset?: unknown; isins?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -48,6 +51,19 @@ Deno.serve(async (req) => {
   }
 
   try {
+    if (body.action === "start") {
+      const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      try {
+        return json(await getStart(userClient, admin));
+      } catch (e) {
+        if (e instanceof StartError) return json({ error: "list" }, 500);
+        throw e;
+      }
+    }
+    if (body.action === "extras") {
+      const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      return json(await getExtras(admin, Array.isArray(body.symbols) ? body.symbols : []));
+    }
     if (body.action === "search") {
       const q = String(body.q ?? "").slice(0, 50);
       return json({ results: await searchSymbols(q) });
@@ -56,7 +72,7 @@ Deno.serve(async (req) => {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       const symbols = Array.isArray(body.symbols) ? body.symbols.slice(0, MAX_SYMBOLS) : [];
       return body.action === "quotes"
-        ? json({ quotes: await getQuotes(admin, symbols, { swr: body.swr === true }) })
+        ? json({ quotes: await getQuotes(admin, symbols, { swr: body.swr === true, start: body.start === true }) })
         : json({ profiles: await getProfiles(admin, symbols) });
     }
     if (body.action === "events") {

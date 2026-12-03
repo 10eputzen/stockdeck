@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Session } from '@supabase/supabase-js'
-import { supabase } from './lib/supabase'
+import { storedUser, supabase } from './lib/supabase'
 import { Watchlist } from './Watchlist'
 import { clearCache } from './lib/cache'
 import { disablePush, syncPushLang } from './lib/alerts'
@@ -12,16 +12,18 @@ const consent = window.location.pathname === CONSENT_PATH
 
 export default function App() {
   const { t } = useTranslation()
-  const [session, setSession] = useState<Session | null>(null)
-  const [ready, setReady] = useState(false)
+  // Gespeicherte Anmeldung sofort nutzen: Liste aus dem Cache erscheint, während das Token im Hintergrund erneuert wird
+  const [user, setUser] = useState<{ id: string; email?: string } | null>(storedUser)
+  const [ready, setReady] = useState(user !== null)
 
   useEffect(() => {
+    const apply = (s: Session | null) => setUser((old) => (s ? (old?.id === s.user.id && old.email === s.user.email ? old : { id: s.user.id, email: s.user.email }) : null))
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+      apply(data.session)
       setReady(true)
       if (data.session) syncPushLang().catch(() => {})
     })
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s))
     return () => data.subscription.unsubscribe()
   }, [])
 
@@ -42,12 +44,12 @@ export default function App() {
   }
 
   return (
-    <div className={`shell ${session ? 'authed' : ''}`}>
+    <div className={`shell ${user ? 'authed' : ''}`}>
       <header className="topbar">
         <span className="brand">Stockdeck</span>
-        {session && (
+        {user && (
           <span className="user">
-            <span className="muted">{session.user.email}</span>
+            <span className="muted">{user.email}</span>
             <button className="ghost" onClick={logout}>
               {t('common.signOut')}
             </button>
@@ -55,10 +57,10 @@ export default function App() {
         )}
       </header>
       <main>
-        {!ready ? null : session && consent ? (
-          <OAuthConsent email={session.user.email} />
-        ) : session ? (
-          <Watchlist userId={session.user.id} email={session.user.email} onSignOut={logout} />
+        {!ready ? null : user && consent ? (
+          <OAuthConsent email={user.email} />
+        ) : user ? (
+          <Watchlist userId={user.id} email={user.email} onSignOut={logout} />
         ) : (
           <section className="login">
             <h1>{consent ? t('common.signInToAllowAccess') : t('common.loginTitle')}</h1>
