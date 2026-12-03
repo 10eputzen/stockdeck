@@ -1,7 +1,7 @@
 // Serverseite des Portfolios: EZB-Kurse, ISIN-Auflösung mit Cache, Bewertung für MCP.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { getQuotes } from "./finnhub.ts";
-import { holdings, sum, valuate, type FxRates, type Tx } from "./positions.ts";
+import { dayStartIn, holdings, sum, valuate, type FxRates, type PriceInfo, type Tx } from "./positions.ts";
 import { provider } from "./providers/index.ts";
 
 export const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
@@ -20,6 +20,9 @@ export async function getFx(): Promise<{ date: string; rates: FxRates }> {
   fxCache = { until: Date.now() + 6 * 3600_000, date: String(d.date), rates: { EUR: 1, ...(d.rates ?? {}) } };
   return fxCache;
 }
+
+/** Zeitzone für den Tagesbeginn von „Heute“ */
+const DAY_TZ = "Europe/Berlin";
 
 const HIT_DAYS = 30;
 const MISS_DAYS = 1;
@@ -76,9 +79,10 @@ export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClien
   const fx = await getFx();
   const hs = holdings((txs ?? []) as Tx[], fx.rates);
   const symbols = [...new Set(hs.filter((h) => h.quantity > 0).map((h) => h.symbol))];
-  const quotes: Record<string, { price: number; change: number; currency: string }> = {};
+  const quotes: Record<string, PriceInfo> = {};
   for (const q of await getQuotes(admin, symbols)) quotes[q.symbol] = q;
-  const all = valuate(hs, quotes, fx.rates);
+  // „Heute“ = Kalendertag in der Zeitzone der App (deutschsprachig, Standard Europe/Berlin)
+  const all = valuate(hs, quotes, fx.rates, dayStartIn(new Date(), DAY_TZ));
   const round = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
   const pct = (n: number | null) => (n == null ? null : Math.round(n * 10000) / 100);
   const portfolios = chosen.map((p) => {

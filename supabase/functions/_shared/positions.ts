@@ -118,7 +118,58 @@ export function holdings(txs: Tx[], fx: FxRates): Holding[] {
   return [...map.values()];
 }
 
-export type PriceInfo = { price: number; change: number; currency?: string | null };
+export type PriceInfo = {
+  price: number;
+  change: number;
+  currency?: string | null;
+  /** Zeit des letzten regulären Kurses */
+  quote_time?: string | null;
+  /** Vor-/nachbörslicher Kurs statt Schlusskurs (Einstellung in der App) */
+  ext_applied?: "pre" | "post" | null;
+  ext_time?: string | null;
+  /** Regulärer Schlusskurs, wenn `price` vor-/nachbörslich ist */
+  close_price?: number;
+};
+
+/**
+ * Kursänderung seit `dayStart` (Beginn des heutigen Kalendertags). Hat der Wert heute noch nicht
+ * gehandelt (US-Aktie am Vormittag, Börse geschlossen), wäre `change` die Bewegung des letzten
+ * Handelstags; die gehört nicht zu „Heute“. Ohne `dayStart` oder Kurszeit bleibt es bei `change`.
+ */
+export function changeToday(q: PriceInfo, dayStart?: number): number {
+  if (dayStart == null || !q.quote_time) return q.change;
+  if (Date.parse(q.quote_time) >= dayStart) return q.change;
+  // Vor-/nachbörslicher Kurs von heute: Bewegung gegen den letzten Schlusskurs
+  if (q.ext_applied && q.ext_time && Date.parse(q.ext_time) >= dayStart && q.close_price != null) {
+    return q.price - q.close_price;
+  }
+  return 0;
+}
+
+/** Beginn des heutigen Tags in der lokalen Zeitzone (App im Browser). */
+export function startOfToday(now = new Date()): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Beginn des Kalendertags von `now` in der Zeitzone `timeZone` (ms seit 1970). */
+export function dayStartIn(now: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const p = (t: string) => Number(parts.find((x) => x.type === t)?.value);
+  const wall = Date.UTC(p("year"), p("month") - 1, p("day"), p("hour"), p("minute"), p("second"));
+  const offset = wall - Math.floor(now.getTime() / 1000) * 1000;
+  return Date.UTC(p("year"), p("month") - 1, p("day")) - offset;
+}
 
 export type Position = Holding & {
   price: number | null;
@@ -131,15 +182,18 @@ export type Position = Holding & {
 
 export type Totals = { value: number; cost: number; gain: number; gain_pct: number | null; day: number; day_pct: number | null };
 
-/** Bewertung offener Positionen in EUR (Tagesänderung zum heutigen EZB-Kurs). */
-export function valuate(hs: Holding[], quotes: Record<string, PriceInfo | undefined>, fx: FxRates) {
+/**
+ * Bewertung offener Positionen in EUR (Tagesänderung zum heutigen EZB-Kurs).
+ * `dayStart`: Beginn des heutigen Tags; Werte ohne Handel seit dann zählen mit 0 in „Heute“.
+ */
+export function valuate(hs: Holding[], quotes: Record<string, PriceInfo | undefined>, fx: FxRates, dayStart?: number) {
   const open = hs.filter((h) => h.quantity > EPS);
   const rows: Position[] = open.map((h) => {
     const q = quotes[h.symbol];
     if (!q) return { ...h, price: null, value: null, day: null, gain: null, gain_pct: null, share: null };
     const cur = q.currency ?? "USD";
     const value = toEur(h.quantity * q.price, cur, fx);
-    const day = toEur(h.quantity * q.change, cur, fx);
+    const day = toEur(h.quantity * changeToday(q, dayStart), cur, fx);
     const gain = value - h.cost;
     return { ...h, price: q.price, currency: cur, value, day, gain, gain_pct: h.cost > 0 ? gain / h.cost : null, share: null };
   });

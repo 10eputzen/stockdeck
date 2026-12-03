@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { holdings, sum, valuate } from '../supabase/functions/_shared/positions.ts'
+import { holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
 import { exportCsv } from './lib/csv'
@@ -129,7 +129,7 @@ export function PortfolioPage({
   const view = useMemo(() => {
     if (!data || !quotes) return null
     const hs = holdings(data.txs, data.fx)
-    return valuate(hs, quotes, data.fx)
+    return valuate(hs, quotes, data.fx, startOfToday())
   }, [data, quotes])
   // Hinweis, sobald ein gehaltener Wert mit dem vor-/nachbörslichen Kurs bewertet ist
   const extUsed = !!view?.positions.some((p) => quotes?.[p.symbol]?.ext_applied)
