@@ -1,9 +1,6 @@
 import {
   closestCenter,
-  KeyboardSensor,
   pointerWithin,
-  PointerSensor,
-  TouchSensor,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -11,7 +8,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { arrayMove } from "@dnd-kit/sortable";
 import {
   useCallback,
   useRef,
@@ -21,6 +18,7 @@ import {
 } from "react";
 import { t } from "../i18n";
 import { supabase, type Group, type WatchItem } from "../lib/supabase";
+import { DND_SENSORS } from "./dndSensors";
 import { byPos, containerOf, NONE, persistContainer } from "./model";
 
 // Gruppen ziehen nur auf Gruppen, Werte auf Werte oder Bereiche
@@ -67,14 +65,11 @@ export function useWatchlistDnd({
     null,
   );
 
+  const [mouse, touch, keyboard] = DND_SENSORS;
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 220, tolerance: 6 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
+    useSensor(mouse.sensor, mouse.options),
+    useSensor(touch.sensor, touch.options),
+    useSensor(keyboard.sensor, keyboard.options),
   );
 
   const targetContainer = (e: DragOverEvent | DragEndEvent) => {

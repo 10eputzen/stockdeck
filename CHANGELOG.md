@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Phones and tablets: watchlist entries can be moved by long press and drag again, for example from "Ungrouped" into a group. Touches were taken by the mouse/pen handler and cancelled as soon as the finger moved.
+
 - Portfolio "Today" now only counts moves of the current calendar day. Values that have not traded yet today (US stocks in the European morning, closed exchanges) count as 0 instead of repeating the previous session's move, so the total no longer jumps when the US market opens. With the pre/post-market setting, today's pre-market move counts. The MCP tool `list_portfolio` uses the same rule (day start in Europe/Berlin); redeploy the `mcp` function.
 
 ## [1.3.0] – 2026-12-01
