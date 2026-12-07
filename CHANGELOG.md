@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- "Today" no longer shows a move over several days for US stocks whose previous close Finnhub reports out of date (seen after an IPO). The previous close is checked against Yahoo and corrected when they differ. Redeploy the `market` and `mcp` functions.
 - After an update the app reloads once by itself when a part of the old version is no longer on the server, instead of failing to open a view.
 
 - Phones and tablets: watchlist entries can be moved by long press and drag again, for example from "Ungrouped" into a group. Touches were taken by the mouse/pen handler and cancelled as soon as the finger moved.

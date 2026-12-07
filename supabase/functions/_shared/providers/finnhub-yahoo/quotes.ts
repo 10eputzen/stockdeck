@@ -35,26 +35,44 @@ export async function search(query: string): Promise<SearchResult[]> {
 
 type Ext = Pick<Quote, "ext_session" | "ext_price" | "ext_change_pct" | "ext_time">;
 const NO_EXT: Ext = { ext_session: null, ext_price: null, ext_change_pct: null, ext_time: null };
+/** Yahoos Kurs und Vortagesschluss aus denselben Chartdaten, zum Gegenprüfen von Finnhub. */
+type YahooDay = { y_price: number | null; y_prev: number | null };
+const NO_DAY: YahooDay = { y_price: null, y_prev: null };
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+const off = (a: number, b: number) => Math.abs(a - b) / b;
+
+/**
+ * Finnhub liefert bei manchen Werten einen veralteten Vortagesschluss (z. B. kurz nach einem
+ * Börsengang). Dann zeigt „Heute“ die Bewegung über mehrere Tage. Stimmt Yahoos Kurs mit Finnhub
+ * überein (gleiche Sitzung), Yahoos Vortagesschluss aber nicht, gilt Yahoos Vortagesschluss.
+ */
+export function previousClose(price: number, finnhubPrev: number, y: YahooDay): number {
+  if (y.y_price == null || y.y_prev == null || !finnhubPrev) return finnhubPrev;
+  if (off(y.y_price, price) > 0.02) return finnhubPrev;
+  return off(finnhubPrev, y.y_prev) > 0.02 ? y.y_prev : finnhubPrev;
+}
 
 /**
  * Letzter vor- oder nachbörslicher Kurs aus Yahoos Chartdaten (inoffiziell, nur privat).
  * Fehler werden geschluckt: ohne Yahoo gibt es eben keine Zeile „Nachbörslich“.
  */
-async function extendedHours(symbol: string): Promise<Ext> {
+async function extendedHours(symbol: string): Promise<Ext & YahooDay> {
   try {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol(symbol))}` +
       "?interval=5m&range=1d&includePrePost=true";
     const res = await yahooFetch(url);
-    if (!res.ok) return NO_EXT;
+    if (!res.ok) return { ...NO_EXT, ...NO_DAY };
     const r = (await res.json())?.chart?.result?.[0];
+    const day: YahooDay = { y_price: num(r?.meta?.regularMarketPrice), y_prev: num(r?.meta?.chartPreviousClose) ?? num(r?.meta?.previousClose) };
     const period = r?.meta?.currentTradingPeriod;
     const ts: number[] = r?.timestamp ?? [];
     const close: (number | null)[] = r?.indicators?.quote?.[0]?.close ?? [];
-    if (!period || ts.length === 0) return NO_EXT;
+    if (!period || ts.length === 0) return { ...NO_EXT, ...day };
 
     let i = ts.length - 1;
     while (i >= 0 && close[i] == null) i--;
-    if (i < 0) return NO_EXT;
+    if (i < 0) return { ...NO_EXT, ...day };
     const t = ts[i];
     const price = close[i] as number;
 
@@ -69,8 +87,9 @@ async function extendedHours(symbol: string): Promise<Ext> {
       // chartPreviousClose wäre der Schluss davor und liefert die falsche Richtung
       base = r.meta.regularMarketPrice ?? r.meta.chartPreviousClose ?? r.meta.previousClose;
     }
-    if (!session || !base) return NO_EXT;
+    if (!session || !base) return { ...NO_EXT, ...day };
     return {
+      ...day,
       ext_session: session,
       ext_price: Math.round(price * 100) / 100,
       ext_change_pct: Math.round(((price - base) / base) * 10000) / 100,
@@ -78,7 +97,7 @@ async function extendedHours(symbol: string): Promise<Ext> {
     };
   } catch (e) {
     console.error("yahoo", symbol, e);
-    return NO_EXT;
+    return { ...NO_EXT, ...NO_DAY };
   }
 }
 
@@ -105,16 +124,18 @@ export async function quote(symbol: string): Promise<Quote | null> {
         fetched_at: new Date().toISOString(),
       };
     }
-    const [q, ext] = await Promise.all([finnhub("/quote", { symbol }), extendedHours(symbol)]);
+    const [q, { y_price, y_prev, ...ext }] = await Promise.all([finnhub("/quote", { symbol }), extendedHours(symbol)]);
     // Finnhub liefert für unbekannte Symbole lauter Nullen
     if (!q || (q.c === 0 && q.pc === 0)) return null;
+    const prev = previousClose(q.c, q.pc, { y_price, y_prev });
+    const fixed = prev !== q.pc;
     return {
       ...ext,
       symbol,
       price: q.c,
-      change: q.d,
-      change_pct: q.dp,
-      prev_close: q.pc,
+      change: fixed ? Math.round((q.c - prev) * 10000) / 10000 : q.d,
+      change_pct: fixed ? Math.round(((q.c - prev) / prev) * 10000) / 100 : q.dp,
+      prev_close: prev,
       day_high: q.h,
       day_low: q.l,
       quote_time: q.t ? new Date(q.t * 1000).toISOString() : null,

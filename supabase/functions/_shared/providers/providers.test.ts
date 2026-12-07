@@ -62,6 +62,25 @@ describe('default provider (Finnhub + Yahoo)', () => {
     expect(q?.quote_time).toBe(new Date(1764000000 * 1000).toISOString())
   })
 
+  it("uses Yahoo's previous close when Finnhub's is stale (new listing showed the gain since IPO as today's move)", async () => {
+    stubFetch([
+      [/finnhub\.io\/api\/v1\/quote\?symbol=ANT/, { c: 117.95, d: 34.95, dp: 42.1084, pc: 83, h: 120, l: 113, t: 1764000000 }],
+      [/query1\.finance\.yahoo\.com\/v8\/finance\/chart\/ANT/, { chart: { result: [{ meta: { regularMarketPrice: 118.5, chartPreviousClose: 126 } }] } }],
+    ])
+    const q = await PROVIDERS.default.quote('ANT')
+    expect(q).toMatchObject({ price: 117.95, prev_close: 126, change: -8.05, change_pct: -6.39 })
+  })
+
+  it("keeps Finnhub's previous close when Yahoo shows another session or agrees", async () => {
+    const { previousClose } = await import('./finnhub-yahoo/quotes.ts')
+    // Yahoo-Kurs weicht ab (andere Sitzung): Finnhub bleibt
+    expect(previousClose(100, 90, { y_price: 110, y_prev: 105 })).toBe(90)
+    // Abweichung unter 2 %: Finnhub bleibt
+    expect(previousClose(100, 98, { y_price: 100.2, y_prev: 98.5 })).toBe(98)
+    // Ohne Yahoo-Daten: Finnhub bleibt
+    expect(previousClose(100, 98, { y_price: null, y_prev: null })).toBe(98)
+  })
+
   it('returns null for symbols Finnhub does not know', async () => {
     stubFetch([[/finnhub\.io\/api\/v1\/quote/, { c: 0, pc: 0 }], [/yahoo/, {}]])
     expect(await PROVIDERS.default.quote('ZZZZ')).toBeNull()
