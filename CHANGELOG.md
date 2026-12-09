@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- Chart: stocks with huge price ranges (for example after several reverse splits) are drawn on a logarithmic scale on "Max", so the recent years stay readable and the axis no longer shows negative prices.
+- Chart: after reverse splits the chart shows the prices actually traded at the time instead of the split-adjusted ones (for example a few dollars instead of 200,000 $ in 2008). Very wide price ranges use a logarithmic scale, so the axis no longer shows negative prices. The percentage change still uses adjusted prices.
 
 ## [1.3.1] – 2026-12-09
 

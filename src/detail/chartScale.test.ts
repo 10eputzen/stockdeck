@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { needsLogScale } from './chartScale'
+import { asTraded, needsLogScale } from './chartScale'
 
 const bar = (h: number, l: number) => ({ h, l })
 
@@ -13,5 +13,24 @@ describe('needsLogScale', () => {
   it('ignoriert Nullkurse und leere Daten', () => {
     expect(needsLogScale([])).toBe(false)
     expect(needsLogScale([bar(10, 0), bar(12, 9)])).toBe(false)
+  })
+})
+
+describe('asTraded', () => {
+  const splits = [
+    { t: 100, factor: 1 / 20 },
+    { t: 200, factor: 1 / 30 },
+  ]
+  const bar = (t: number, c: number) => ({ t, o: c, h: c, l: c, c })
+  it('rechnet Kurse vor Reverse-Splits auf den damaligen Preis zurück (SLS: 210.300 → 7,01)', () => {
+    const out = asTraded([bar(50, 600), bar(150, 30), bar(250, 5)], splits)
+    expect(out[0].c).toBeCloseTo(1)
+    expect(out[1].c).toBeCloseTo(1)
+    expect(out[2].c).toBe(5)
+  })
+  it('lässt Kurse ohne Splits unverändert', () => {
+    const b = [bar(1, 3)]
+    expect(asTraded(b, undefined)).toBe(b)
+    expect(asTraded(b, [])).toBe(b)
   })
 })
