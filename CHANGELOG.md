@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Chart: stocks with huge price ranges (for example after several reverse splits) are drawn on a logarithmic scale on "Max", so the recent years stay readable and the axis no longer shows negative prices.
+
 ## [1.3.1] – 2026-12-09
 
 ### Added

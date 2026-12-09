@@ -7,6 +7,7 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  PriceScaleMode,
   TickMarkType,
   createChart,
   type IChartApi,
@@ -26,6 +27,7 @@ import {
 } from '../lib/supabase'
 import { dirOf } from '../lib/format'
 import { chartTimes, indexAt } from './chartTime'
+import { needsLogScale } from './chartScale'
 
 const RANGES: { r: ChartRange; label: string }[] = [
   { r: '1d', label: t('detail.range1d') },
@@ -83,6 +85,8 @@ function paintSeries(s: Series, d: ChartData, times: number[]): number | null {
   const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision }
   s.candles.applyOptions({ priceFormat })
   s.line.applyOptions({ priceFormat })
+  // Riesige Spannen (Reverse-Splits): logarithmisch, sonst Linie flach und Achse negativ
+  s.line.priceScale().applyOptions({ mode: needsLogScale(d.bars) ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal })
   s.candles.setData(d.bars.map((b, i) => ({ time: times[i] as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c })))
   s.line.setData(d.bars.map((b, i) => ({ time: times[i] as UTCTimestamp, value: b.c })))
   s.line.applyOptions({ lineColor: col, topColor: alpha(col, 0.28), bottomColor: alpha(col, 0) })
