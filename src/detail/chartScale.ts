@@ -30,3 +30,9 @@ export function asTraded<B extends Pick<Bar, 't' | 'o' | 'h' | 'l' | 'c'>>(bars:
     return { ...b, o: b.o * f, h: b.h * f, l: b.l * f, c: b.c * f }
   })
 }
+
+/** Beschriftung eines Splits, z. B. 1:30 (Reverse-Split, 30 alte → 1 neue Aktie) oder 2:1. */
+export function splitLabel(factor: number): string {
+  const r = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',')
+  return factor < 1 ? `1:${r(1 / factor)}` : `${r(factor)}:1`
+}
