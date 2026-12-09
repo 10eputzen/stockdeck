@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.3.1] – 2026-12-09
+
 ### Added
 
 - Pull to refresh on the watchlist and the portfolio (touch devices). Automatic quote updates stay as before.
