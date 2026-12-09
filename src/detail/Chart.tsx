@@ -27,7 +27,7 @@ import {
 } from '../lib/supabase'
 import { dirOf } from '../lib/format'
 import { chartTimes, indexAt } from './chartTime'
-import { needsLogScale } from './chartScale'
+import { asTraded, needsLogScale } from './chartScale'
 
 const RANGES: { r: ChartRange; label: string }[] = [
   { r: '1d', label: t('detail.range1d') },
@@ -73,25 +73,25 @@ type Series = {
 }
 
 /** Daten in die Serien schreiben (Zeiten auf Ortszeit verschoben, siehe chartTimes); liefert die Veränderung im Zeitraum. */
-function paintSeries(s: Series, d: ChartData, times: number[]): number | null {
+function paintSeries(s: Series, d: ChartData, bars: Bar[], times: number[]): number | null {
   const c = themeColors()
   const base = d.range === '1d' && d.prev_close ? d.prev_close : d.bars[0]?.o
   const last = d.bars[d.bars.length - 1]?.c
   const up = base != null && last != null ? last >= base : true
   const col = up ? c.up : c.down
   // Kleine Kurse (Kryptowerte unter 1) brauchen mehr Nachkommastellen, sonst wird die Skala flach
-  const low = Math.min(...d.bars.map((b) => b.l).filter((v) => v > 0), Infinity)
+  const low = Math.min(...bars.map((b) => b.l).filter((v) => v > 0), Infinity)
   const precision = low < 1 ? Math.min(8, Math.max(2, 3 - Math.floor(Math.log10(low)))) : 2
   const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision }
   s.candles.applyOptions({ priceFormat })
   s.line.applyOptions({ priceFormat })
   // Riesige Spannen (Reverse-Splits): logarithmisch, sonst Linie flach und Achse negativ
-  s.line.priceScale().applyOptions({ mode: needsLogScale(d.bars) ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal })
-  s.candles.setData(d.bars.map((b, i) => ({ time: times[i] as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c })))
-  s.line.setData(d.bars.map((b, i) => ({ time: times[i] as UTCTimestamp, value: b.c })))
+  s.line.priceScale().applyOptions({ mode: needsLogScale(bars) ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal })
+  s.candles.setData(bars.map((b, i) => ({ time: times[i] as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c })))
+  s.line.setData(bars.map((b, i) => ({ time: times[i] as UTCTimestamp, value: b.c })))
   s.line.applyOptions({ lineColor: col, topColor: alpha(col, 0.28), bottomColor: alpha(col, 0) })
   s.volume.setData(
-    d.bars.map((b, i) => ({
+    bars.map((b, i) => ({
       time: times[i] as UTCTimestamp,
       value: b.v,
       color: alpha(b.c >= b.o ? c.up : c.down, 0.35),
@@ -128,10 +128,13 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
   const volume = useRef<ISeriesApi<'Histogram'> | null>(null)
   const data = useRef<ChartData | null>(null)
   const times = useRef<number[]>([])
+  const traded = useRef<Bar[]>([])
   const paint = (d: ChartData) => {
     if (!candles.current || !line.current || !volume.current) return
+    // Anzeige mit den damals gehandelten Preisen, die Veränderung bleibt auf bereinigten Kursen
+    traded.current = asTraded(d.bars, d.splits)
     times.current = chartTimes(d.bars, d.gmtoffset, INTRADAY.has(d.interval))
-    setChange(paintSeries({ candles: candles.current, line: line.current, volume: volume.current }, d, times.current))
+    setChange(paintSeries({ candles: candles.current, line: line.current, volume: volume.current }, d, traded.current, times.current))
   }
   const olderBusy = useRef(false)
   const req = useRef(0)
@@ -166,9 +169,9 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
     const onMove = (p: MouseEventParams<Time>) => {
       const d = data.current
       const t = p.time as number | undefined
-      if (!d || t == null) return setLegend(lastLegend(d, times.current))
+      if (!d || t == null) return setLegend(lastLegend(traded.current, times.current))
       const i = indexAt(times.current, t)
-      setLegend(i >= 0 ? toLegend(d.bars[i], t) : lastLegend(d, times.current))
+      setLegend(i >= 0 && traded.current[i] ? toLegend(traded.current[i], t) : lastLegend(traded.current, times.current))
     }
     api.subscribeCrosshairMove(onMove)
 
@@ -214,7 +217,7 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
         })
         paint(d)
         chart.current.timeScale().fitContent()
-        setLegend(lastLegend(d, times.current))
+        setLegend(lastLegend(traded.current, times.current))
         setMeta({ intraday: INTRADAY.has(d.interval), empty: d.bars.length === 0 })
         setLoading(false)
       },
@@ -242,7 +245,8 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
           if (my !== req.current || !cur || !chart.current) return
           const add = older.bars.filter((b) => b.t < cur.bars[0].t)
           const vr = ts.getVisibleLogicalRange()
-          data.current = { ...cur, bars: [...add, ...cur.bars], more: older.more && add.length > 0 }
+          const splits = [...new Map([...(older.splits ?? []), ...(cur.splits ?? [])].map((x) => [x.t, x])).values()]
+          data.current = { ...cur, bars: [...add, ...cur.bars], splits, more: older.more && add.length > 0 }
           paint(data.current)
           if (vr && add.length) ts.setVisibleLogicalRange({ from: vr.from + add.length, to: vr.to + add.length })
         })
@@ -324,7 +328,7 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
 }
 
 const toLegend = (b: Bar, time: number): Legend => ({ time, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })
-const lastLegend = (d: ChartData | null, times: number[]): Legend => {
-  const n = d ? d.bars.length - 1 : -1
-  return d && n >= 0 && times.length === d.bars.length ? toLegend(d.bars[n], times[n]) : null
+const lastLegend = (bars: Bar[], times: number[]): Legend => {
+  const n = bars.length - 1
+  return n >= 0 && times.length === bars.length ? toLegend(bars[n], times[n]) : null
 }

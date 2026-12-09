@@ -13,3 +13,20 @@ export function needsLogScale(bars: Pick<Bar, 'h' | 'l'>[]): boolean {
   }
   return hi > 0 && lo < Infinity && hi / lo > LOG_RATIO
 }
+
+export type SplitEvent = { t: number; factor: number }
+
+/**
+ * Yahoo liefert split-bereinigte Kurse (nach Reverse-Splits stehen früher oft fünf- oder sechsstellige Werte).
+ * Für die Anzeige rechnen wir die damals gehandelten Preise zurück: Kurs × Faktor aller späteren Splits (Faktor = neu/alt).
+ */
+export function asTraded<B extends Pick<Bar, 't' | 'o' | 'h' | 'l' | 'c'>>(bars: B[], splits: SplitEvent[] | undefined): B[] {
+  if (!splits?.length) return bars
+  const sorted = [...splits].sort((a, b) => a.t - b.t)
+  return bars.map((b) => {
+    let f = 1
+    for (const s of sorted) if (s.t > b.t) f *= s.factor
+    if (f === 1) return b
+    return { ...b, o: b.o * f, h: b.h * f, l: b.l * f, c: b.c * f }
+  })
+}
