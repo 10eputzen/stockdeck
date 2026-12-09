@@ -75,8 +75,8 @@ type Series = {
 /** Daten in die Serien schreiben (Zeiten auf Ortszeit verschoben, siehe chartTimes); liefert die Veränderung im Zeitraum. */
 function paintSeries(s: Series, d: ChartData, bars: Bar[], times: number[]): number | null {
   const c = themeColors()
-  const base = d.range === '1d' && d.prev_close ? d.prev_close : d.bars[0]?.o
-  const last = d.bars[d.bars.length - 1]?.c
+  const base = d.range === '1d' && d.prev_close ? d.prev_close : bars[0]?.o
+  const last = bars[bars.length - 1]?.c
   const up = base != null && last != null ? last >= base : true
   const col = up ? c.up : c.down
   // Kleine Kurse (Kryptowerte unter 1) brauchen mehr Nachkommastellen, sonst wird die Skala flach
@@ -131,7 +131,7 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
   const traded = useRef<Bar[]>([])
   const paint = (d: ChartData) => {
     if (!candles.current || !line.current || !volume.current) return
-    // Anzeige mit den damals gehandelten Preisen, die Veränderung bleibt auf bereinigten Kursen
+    // Anzeige und Veränderung mit den damals gehandelten Preisen, damit Farbe und Prozent zur sichtbaren Kurve passen
     traded.current = asTraded(d.bars, d.splits)
     times.current = chartTimes(d.bars, d.gmtoffset, INTRADAY.has(d.interval))
     setChange(paintSeries({ candles: candles.current, line: line.current, volume: volume.current }, d, traded.current, times.current))
