@@ -10,8 +10,10 @@ import {
   PriceScaleMode,
   TickMarkType,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type MouseEventParams,
   type Time,
   type UTCTimestamp,
@@ -27,7 +29,7 @@ import {
 } from '../lib/supabase'
 import { dirOf } from '../lib/format'
 import { chartTimes, indexAt } from './chartTime'
-import { asTraded, needsLogScale } from './chartScale'
+import { asTraded, needsLogScale, splitLabel } from './chartScale'
 
 const RANGES: { r: ChartRange; label: string }[] = [
   { r: '1d', label: t('detail.range1d') },
@@ -70,6 +72,7 @@ type Series = {
   candles: ISeriesApi<'Candlestick'>
   line: ISeriesApi<'Area'>
   volume: ISeriesApi<'Histogram'>
+  markers: ISeriesMarkersPluginApi<Time>[]
 }
 
 /** Daten in die Serien schreiben (Zeiten auf Ortszeit verschoben, siehe chartTimes); liefert die Veränderung im Zeitraum. */
@@ -90,6 +93,12 @@ function paintSeries(s: Series, d: ChartData, bars: Bar[], times: number[]): num
   s.candles.setData(bars.map((b, i) => ({ time: times[i] as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c })))
   s.line.setData(bars.map((b, i) => ({ time: times[i] as UTCTimestamp, value: b.c })))
   s.line.applyOptions({ lineColor: col, topColor: alpha(col, 0.28), bottomColor: alpha(col, 0) })
+  // Split-Tage markieren, damit die Sprünge im Verlauf erklärbar sind
+  const marks = (d.splits ?? [])
+    .map((sp) => ({ sp, i: times.findIndex((_, k) => d.bars[k].t >= sp.t) }))
+    .filter((x) => x.i > 0)
+    .map((x) => ({ time: times[x.i] as UTCTimestamp, position: 'aboveBar' as const, shape: 'arrowDown' as const, color: c.muted, text: splitLabel(x.sp.factor) }))
+  for (const m of s.markers) m.setMarkers(marks)
   s.volume.setData(
     bars.map((b, i) => ({
       time: times[i] as UTCTimestamp,
@@ -129,12 +138,13 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
   const data = useRef<ChartData | null>(null)
   const times = useRef<number[]>([])
   const traded = useRef<Bar[]>([])
+  const markers = useRef<ISeriesMarkersPluginApi<Time>[]>([])
   const paint = (d: ChartData) => {
     if (!candles.current || !line.current || !volume.current) return
     // Anzeige und Veränderung mit den damals gehandelten Preisen, damit Farbe und Prozent zur sichtbaren Kurve passen
     traded.current = asTraded(d.bars, d.splits)
     times.current = chartTimes(d.bars, d.gmtoffset, INTRADAY.has(d.interval))
-    setChange(paintSeries({ candles: candles.current, line: line.current, volume: volume.current }, d, traded.current, times.current))
+    setChange(paintSeries({ candles: candles.current, line: line.current, volume: volume.current, markers: markers.current }, d, traded.current, times.current))
   }
   const olderBusy = useRef(false)
   const req = useRef(0)
@@ -162,6 +172,7 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
       priceLineVisible: false,
     })
     line.current = api.addSeries(AreaSeries, { lineWidth: 2, priceLineVisible: false })
+    markers.current = [createSeriesMarkers(candles.current, []), createSeriesMarkers(line.current, [])]
     volume.current = api.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false })
     api.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false })
     chart.current = api

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asTraded, needsLogScale } from './chartScale'
+import { asTraded, needsLogScale, splitLabel } from './chartScale'
 
 const bar = (h: number, l: number) => ({ h, l })
 
@@ -32,5 +32,12 @@ describe('asTraded', () => {
     const b = [bar(1, 3)]
     expect(asTraded(b, undefined)).toBe(b)
     expect(asTraded(b, [])).toBe(b)
+  })
+})
+
+describe('splitLabel', () => {
+  it('beschriftet Reverse- und normale Splits', () => {
+    expect(splitLabel(1 / 30)).toBe('1:30')
+    expect(splitLabel(2)).toBe('2:1')
   })
 })
