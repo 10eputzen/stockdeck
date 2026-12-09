@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { afterServerRefresh, staleSymbols } from './lib/staleQuotes'
 import { PullToRefresh } from './ui/PullToRefresh'
 import { useTranslation } from 'react-i18next'
-import { holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
+import { dayKey, holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
 import { exportCsv } from './lib/csv'
@@ -141,7 +141,7 @@ export function PortfolioPage({
   const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
   const view = useMemo(() => {
     if (!data || !quotes) return null
-    const hs = holdings(data.txs, data.fx)
+    const hs = holdings(data.txs, data.fx, dayKey(new Date()))
     return valuate(hs, quotes, data.fx, startOfToday())
   }, [data, quotes])
   // Hinweis, sobald ein gehaltener Wert mit dem vor-/nachbörslichen Kurs bewertet ist
