@@ -35,6 +35,10 @@ export type Holding = {
   dividends: number;
   /** Datum des ersten Kaufs seit die Position zuletzt bei null stand */
   opened: string | null;
+  /** Stück, die am übergebenen „heute“ gekauft wurden und noch im Bestand sind */
+  today_qty?: number;
+  /** Kaufwert dieser Stücke in EUR (Menge × Kaufkurs, ohne Gebühren) */
+  today_cost?: number;
 };
 
 export function toEur(amount: number, currency: string, fx: FxRates, rate?: number | null): number {
@@ -50,8 +54,12 @@ const EPS = 1e-6;
 /** Am selben Tag erst Zugänge, dann Abgänge (Importe kommen ohne Uhrzeit). */
 const RANK: Record<TxType, number> = { buy: 0, transfer_in: 0, split: 1, dividend: 2, fee: 2, sell: 3, transfer_out: 3 };
 
-/** Positionen je Depot und Symbol aus den Transaktionen (Reihenfolge: Datum, Zugang vor Abgang, dann Anlage). */
-export function holdings(txs: Tx[], fx: FxRates): Holding[] {
+/**
+ * Positionen je Depot und Symbol aus den Transaktionen (Reihenfolge: Datum, Zugang vor Abgang, dann Anlage).
+ * `today` (YYYY-MM-DD): Käufe von diesem Tag merkt sich die Position in `today_qty`/`today_cost`,
+ * damit „Heute“ für sie nur die Bewegung seit dem Kaufkurs zählt. Verkäufe mindern zuerst diese Stücke.
+ */
+export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
   const sorted = [...txs].sort((a, b) =>
     a.date !== b.date
       ? a.date.localeCompare(b.date)
@@ -74,6 +82,10 @@ export function holdings(txs: Tx[], fx: FxRates): Holding[] {
         if (h.quantity < EPS) h.opened = t.date;
         h.quantity += t.quantity;
         h.cost += eur(t.quantity * t.price + t.fees + Math.max(0, t.taxes));
+        if (today && t.date.slice(0, 10) === today) {
+          h.today_qty = (h.today_qty ?? 0) + t.quantity;
+          h.today_cost = (h.today_cost ?? 0) + eur(t.quantity * t.price);
+        }
         h.currency = t.currency;
         break;
       case "sell": {
@@ -84,6 +96,7 @@ export function holdings(txs: Tx[], fx: FxRates): Holding[] {
         h.realized += eur((t.quantity * t.price - t.fees - t.taxes) * (part / t.quantity)) - avg * part;
         h.cost -= avg * part;
         h.quantity -= part;
+        reduceToday(h, part);
         if (h.quantity < EPS) {
           h.quantity = 0;
           h.cost = 0;
@@ -97,6 +110,7 @@ export function holdings(txs: Tx[], fx: FxRates): Holding[] {
         const part = Math.min(t.quantity, h.quantity);
         h.cost -= (h.cost / h.quantity) * part;
         h.quantity -= part;
+        reduceToday(h, part);
         if (h.quantity < EPS) {
           h.quantity = 0;
           h.cost = 0;
@@ -116,6 +130,18 @@ export function holdings(txs: Tx[], fx: FxRates): Holding[] {
     }
   }
   return [...map.values()];
+}
+
+/** Abgang mindert zuerst die heute gekauften Stücke (anteilig am Kaufwert). */
+function reduceToday(h: Holding, part: number) {
+  if (!h.today_qty) return;
+  const cut = Math.min(h.today_qty, part);
+  h.today_cost = (h.today_cost ?? 0) * (1 - cut / h.today_qty);
+  h.today_qty -= cut;
+  if (h.today_qty < EPS) {
+    h.today_qty = 0;
+    h.today_cost = 0;
+  }
 }
 
 export type PriceInfo = {
@@ -144,6 +170,18 @@ export function changeToday(q: PriceInfo, dayStart?: number): number {
     return q.price - q.close_price;
   }
   return 0;
+}
+
+/** Hat der Wert heute schon gehandelt (regulär oder vor-/nachbörslich)? Ohne `dayStart` oder Kurszeit: ja. */
+export function tradedToday(q: PriceInfo, dayStart?: number): boolean {
+  if (dayStart == null || !q.quote_time) return true;
+  if (Date.parse(q.quote_time) >= dayStart) return true;
+  return !!(q.ext_applied && q.ext_time && Date.parse(q.ext_time) >= dayStart && q.close_price != null);
+}
+
+/** Kalendertag (YYYY-MM-DD) von `now` in der Zeitzone `timeZone`; ohne Zone die lokale. */
+export function dayKey(now: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
 /** Beginn des heutigen Tags in der lokalen Zeitzone (App im Browser). */
@@ -193,7 +231,12 @@ export function valuate(hs: Holding[], quotes: Record<string, PriceInfo | undefi
     if (!q) return { ...h, price: null, value: null, day: null, gain: null, gain_pct: null, share: null };
     const cur = q.currency ?? "USD";
     const value = toEur(h.quantity * q.price, cur, fx);
-    const day = toEur(h.quantity * changeToday(q, dayStart), cur, fx);
+    // Heute gekaufte Stücke bewegen sich nur seit ihrem Kaufkurs, der Rest um die Tagesänderung
+    const fresh = dayStart != null ? Math.min(h.today_qty ?? 0, h.quantity) : 0;
+    let day = toEur((h.quantity - fresh) * changeToday(q, dayStart), cur, fx);
+    if (fresh > 0 && tradedToday(q, dayStart)) {
+      day += toEur(fresh * q.price, cur, fx) - (h.today_cost ?? 0) * (fresh / (h.today_qty as number));
+    }
     const gain = value - h.cost;
     return { ...h, price: q.price, currency: cur, value, day, gain, gain_pct: h.cost > 0 ? gain / h.cost : null, share: null };
   });

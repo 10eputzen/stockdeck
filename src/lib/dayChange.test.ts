@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Tx } from '../../supabase/functions/_shared/positions.ts'
 import { changeToday, dayStartIn, holdings, valuate } from '../../supabase/functions/_shared/positions.ts'
 
 // 3. Dezember, 00:00 in Berlin = 2. Dezember 23:00 UTC
@@ -51,5 +52,32 @@ describe('valuate day total', () => {
     const { totals } = valuate(holdings(txs, { EUR: 1 }), quotes, { EUR: 1 }, dayStart)
     expect(totals.day).toBe(50)
     expect(totals.value).toBe(2250)
+  })
+})
+
+describe('valuate day total with purchases made today', () => {
+  const buy = (date: string, quantity: number, price: number): Tx =>
+    ({ portfolio_id: 'p', symbol: 'DE', type: 'buy' as const, date, quantity, price, currency: 'EUR', fees: 0, taxes: 0 })
+  const quote = { DE: { price: 105, change: 5, currency: 'EUR', quote_time: '2026-12-03T09:00:00Z' } }
+  const run = (txs: Tx[]) =>
+    valuate(holdings(txs, { EUR: 1 }, '2026-12-03'), quote, { EUR: 1 }, dayStart).totals.day
+
+  it('counts a position bought today only since the purchase price', () => {
+    expect(run([buy('2026-12-03', 10, 103)])).toBe(20)
+  })
+
+  it('splits a partial purchase today: old shares full move, new shares since purchase', () => {
+    expect(run([buy('2026-01-01', 10, 100), buy('2026-12-03', 10, 104)])).toBe(50 + 10)
+  })
+
+  it('a sale today reduces the shares bought today first', () => {
+    const sell = { ...buy('2026-12-03', 5, 105), type: 'sell' as const }
+    expect(run([buy('2026-01-01', 10, 100), buy('2026-12-03', 10, 104), sell])).toBe(50 + 5)
+  })
+
+  it('counts nothing for a purchase today when the value has not traded today', () => {
+    const stale = { DE: { price: 105, change: 5, currency: 'EUR', quote_time: '2026-12-02T21:00:00Z' } }
+    const { totals } = valuate(holdings([buy('2026-12-03', 10, 103)], { EUR: 1 }, '2026-12-03'), stale, { EUR: 1 }, dayStart)
+    expect(totals.day).toBe(0)
   })
 })

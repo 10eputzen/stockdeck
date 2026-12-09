@@ -1,7 +1,7 @@
 // Serverseite des Portfolios: EZB-Kurse, ISIN-Auflösung mit Cache, Bewertung für MCP.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { getQuotes } from "./finnhub.ts";
-import { dayStartIn, holdings, sum, valuate, type FxRates, type PriceInfo, type Tx } from "./positions.ts";
+import { dayKey, dayStartIn, holdings, sum, valuate, type FxRates, type PriceInfo, type Tx } from "./positions.ts";
 import { provider } from "./providers/index.ts";
 
 export const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
@@ -77,7 +77,7 @@ export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClien
     .limit(20000);
   if (e2) throw e2;
   const fx = await getFx();
-  const hs = holdings((txs ?? []) as Tx[], fx.rates);
+  const hs = holdings((txs ?? []) as Tx[], fx.rates, dayKey(new Date(), DAY_TZ));
   const symbols = [...new Set(hs.filter((h) => h.quantity > 0).map((h) => h.symbol))];
   const quotes: Record<string, PriceInfo> = {};
   for (const q of await getQuotes(admin, symbols)) quotes[q.symbol] = q;
