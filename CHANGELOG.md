@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.4.0] – 2026-12-10
+
 ### Added
 
 - Activity view: all transactions with realized gain and holding period per sale, closed positions, yearly summary; MCP tool `list_trades`.
