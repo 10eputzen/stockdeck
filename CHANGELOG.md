@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Activity view: all transactions with realized gain and holding period per sale, closed positions, yearly summary; MCP tool `list_trades`.
+
 ### Fixed
 
 - Chart: after reverse splits the chart shows the prices actually traded at the time instead of the split-adjusted ones (for example a few dollars instead of 200,000 $ in 2008). Very wide price ranges use a logarithmic scale, so the axis no longer shows negative prices. Colour and percentage change follow the displayed prices, and split days are marked in the chart (for example 1:30).

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { dayKey, holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
+import { usePortfolioView, type PfView } from './lib/nav'
 import { exportCsv } from './lib/csv'
 import { applyExt } from './lib/extQuote'
 import { eur, pct } from './lib/format'
@@ -21,6 +22,7 @@ import {
 } from './lib/supabase'
 import { AnalysisCard } from './portfolio/AnalysisCard'
 import { HistoryCard } from './portfolio/HistoryCard'
+import { ActivityTab } from './portfolio/ActivityTab'
 import { PfMenu, PosHead, PosRow, TotalsCard, type Mode } from './portfolio/Rows'
 import { pfDir as dirOf } from './portfolio/format'
 import { TxDialog } from './TxDialog'
@@ -136,6 +138,8 @@ export function PortfolioPage({
       /* ohne Speicher bleibt es bei der Sitzung */
     }
   }
+  const { view: pfView, params, setView, setParams } = usePortfolioView()
+  const activityView = pfView === 'activity'
   const { confirm, prompt } = useDialogs()
   const [dialog, setDialog] = useState<null | 'tx' | 'csv'>(null)
   const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
@@ -194,29 +198,43 @@ export function PortfolioPage({
 
   const loading = !data
   const empty = data && data.portfolios.length === 0
+  const viewSwitch = (
+    <div className={`seg pf-view ${narrow ? 'wide' : ''} ${activityView ? 'solo' : ''}`} role="group" aria-label={t('portfolio.activity.viewAria')}>
+      {(['positions', 'activity'] as PfView[]).map((v) => (
+        <button key={v} className={pfView === v ? 'on' : ''} aria-pressed={pfView === v} onClick={() => pfView !== v && setView(v)}>
+          {t(v === 'positions' ? 'portfolio.activity.tabPositions' : 'portfolio.activity.tabActivity')}
+        </button>
+      ))}
+    </div>
+  )
   return (
     <section className="pf">
       <div className={`refreshbar ${refreshing ? 'on' : ''}`} aria-hidden="true" />
       <PullToRefresh onRefresh={load} enabled={narrow} />
       <div className="listhead">
         <h1>{t('portfolio.title')}</h1>
-        <div className="seg" role="group" aria-label={t('portfolio.changeModeAria')}>
-          <button className={mode === 'day' ? 'on' : ''} aria-pressed={mode === 'day'} onClick={() => pick('day')}>
-            {t('portfolio.today')}
-          </button>
-          <button className={mode === 'total' ? 'on' : ''} aria-pressed={mode === 'total'} onClick={() => pick('total')}>
-            {t('portfolio.total')}
-          </button>
-        </div>
+        {!narrow && viewSwitch}
+        {!activityView && (
+          <div className="seg" role="group" aria-label={t('portfolio.changeModeAria')}>
+            <button className={mode === 'day' ? 'on' : ''} aria-pressed={mode === 'day'} onClick={() => pick('day')}>
+              {t('portfolio.today')}
+            </button>
+            <button className={mode === 'total' ? 'on' : ''} aria-pressed={mode === 'total'} onClick={() => pick('total')}>
+              {t('portfolio.total')}
+            </button>
+          </div>
+        )}
         <div className={narrow ? 'mtools' : 'tools'}>
           {narrow && (
             <button className={`ghost iconbtn refreshbtn ${refreshing ? 'spin' : ''}`} onClick={() => load()} aria-label={t('portfolio.refresh')} title={t('portfolio.refresh')}>
               <span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 4v5h-5" /></svg></span>
             </button>
           )}
-          <button className="ghost" onClick={() => setDialog('tx')} disabled={loading}>
-            {narrow ? t('portfolio.addTxShort') : t('portfolio.addTx')}
-          </button>
+          {!activityView && (
+            <button className="ghost" onClick={() => setDialog('tx')} disabled={loading}>
+              {narrow ? t('portfolio.addTxShort') : t('portfolio.addTx')}
+            </button>
+          )}
           <button className="ghost" onClick={() => setDialog('csv')} disabled={loading}>
             {t('portfolio.import')}
           </button>
@@ -232,8 +250,14 @@ export function PortfolioPage({
           )}
         </div>
       </div>
+      {narrow && viewSwitch}
       {error && <p className="error small">{error}</p>}
 
+      {activityView && (
+        <ActivityTab data={data ?? undefined} params={params} setParams={setParams} narrow={narrow} onSaved={done} onImport={() => setDialog('csv')} />
+      )}
+      {!activityView && (
+        <>
       <TotalsCard t={view?.totals} />
       {extUsed && <p className="muted small pf-exthint">{t('portfolio.extPrices')}</p>}
 
@@ -297,6 +321,8 @@ export function PortfolioPage({
       )}
       {data && data.portfolios.length > 0 && (
         <p className="muted small">{t('portfolio.valuationNote')}</p>
+      )}
+        </>
       )}
 
       {dialog === 'tx' && data && <TxDialog portfolios={data.portfolios} onClose={() => setDialog(null)} onSaved={done} />}
