@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { parse, parsePortfolioHash, portfolioHash } from './nav'
+
+describe('portfolio routes', () => {
+  it('keeps the old routes working', () => {
+    expect(parse('#/portfolio')).toEqual({ route: 'portfolio', symbol: null })
+    expect(parse('#/konto')).toEqual({ route: 'konto', symbol: null })
+    expect(parse('#/s/AAPL')).toEqual({ route: 'liste', symbol: 'AAPL' })
+    expect(parse('')).toEqual({ route: 'liste', symbol: null })
+  })
+  it('treats the activity view as the portfolio route', () => {
+    expect(parse('#/portfolio/activity')).toEqual({ route: 'portfolio', symbol: null })
+    expect(parse('#/portfolio/activity?y=2026&t=sell')).toEqual({ route: 'portfolio', symbol: null })
+  })
+  it('parses view and filters', () => {
+    expect(parsePortfolioHash('#/portfolio')).toEqual({ view: 'positions', params: {} })
+    expect(parsePortfolioHash('#/portfolio/activity')).toEqual({ view: 'activity', params: {} })
+    expect(parsePortfolioHash('#/portfolio/activity?pf=abc&y=2026&t=sell&q=sap%20se&x=1')).toEqual({
+      view: 'activity',
+      params: { pf: 'abc', y: '2026', t: 'sell', q: 'sap se' },
+    })
+  })
+  it('round-trips filters', () => {
+    const p = { pf: 'abc', y: '2026', t: 'sell', q: 'sap se' }
+    expect(parsePortfolioHash(portfolioHash('activity', p)).params).toEqual(p)
+    expect(portfolioHash('positions', p)).toBe('#/portfolio')
+    expect(portfolioHash('activity', {})).toBe('#/portfolio/activity')
+  })
+})

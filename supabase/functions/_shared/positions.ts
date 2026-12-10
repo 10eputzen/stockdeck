@@ -54,12 +54,37 @@ const EPS = 1e-6;
 /** Am selben Tag erst Zugänge, dann Abgänge (Importe kommen ohne Uhrzeit). */
 const RANK: Record<TxType, number> = { buy: 0, transfer_in: 0, split: 1, dividend: 2, fee: 2, sell: 3, transfer_out: 3 };
 
+/** Was eine Transaktion bewirkt hat; `replay` meldet es je Transaktion (Zustand nach dem Anwenden). */
+export type TxEvent = {
+  tx: Tx;
+  /** EUR; nur bei Verkauf (Erlös abzüglich Gebühren und Steuern minus Durchschnittskosten der verkauften Stücke) und Gebühr */
+  realized: number | null;
+  /** realized / Einstand der verkauften Stücke; nur bei Verkauf */
+  realized_pct: number | null;
+  /** EUR: Durchschnittskosten × verkaufte Stücke; nur bei Verkauf */
+  cost_basis: number | null;
+  /** Tage seit `opened` (Alter der Position, nicht des einzelnen Postens); nur bei Verkauf und Ausbuchung */
+  held_days: number | null;
+  /** Verkauf oder Ausbuchung hat die Position auf null gebracht */
+  closes: boolean;
+  /** Bestand nach dieser Transaktion */
+  quantity_after: number;
+};
+
+const dayNum = (d: string) => Date.parse(d.slice(0, 10) + "T00:00:00Z");
+const daysBetween = (from: string | null, to: string) => (from ? Math.max(0, Math.round((dayNum(to) - dayNum(from)) / 86400000)) : null);
+
 /**
  * Positionen je Depot und Symbol aus den Transaktionen (Reihenfolge: Datum, Zugang vor Abgang, dann Anlage).
  * `today` (YYYY-MM-DD): Käufe von diesem Tag merkt sich die Position in `today_qty`/`today_cost`,
  * damit „Heute“ für sie nur die Bewegung seit dem Kaufkurs zählt. Verkäufe mindern zuerst diese Stücke.
  */
 export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
+  return replay(txs, fx, today);
+}
+
+/** Die Rechenschleife hinter `holdings`; `onEvent` bekommt jede Transaktion in Rechenreihenfolge. */
+export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxEvent) => void): Holding[] {
   const sorted = [...txs].sort((a, b) =>
     a.date !== b.date
       ? a.date.localeCompare(b.date)
@@ -76,6 +101,7 @@ export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
     if (t.name) h.name = t.name;
     const eur = (amount: number) => toEur(amount, t.currency, fx, t.fx_rate);
     const total = t.quantity > 0 ? t.quantity * t.price : t.price;
+    const ev: TxEvent = { tx: t, realized: null, realized_pct: null, cost_basis: null, held_days: null, closes: false, quantity_after: 0 };
     switch (t.type) {
       case "buy":
       case "transfer_in":
@@ -93,11 +119,17 @@ export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
         const part = Math.min(t.quantity, h.quantity);
         const avg = h.cost / h.quantity;
         // Nur der vorhandene Bestand zählt; Erlös, Gebühren und Steuern anteilig
-        h.realized += eur((t.quantity * t.price - t.fees - t.taxes) * (part / t.quantity)) - avg * part;
+        const gain = eur((t.quantity * t.price - t.fees - t.taxes) * (part / t.quantity)) - avg * part;
+        h.realized += gain;
+        ev.realized = gain;
+        ev.cost_basis = avg * part;
+        ev.realized_pct = avg * part > 0 ? gain / (avg * part) : null;
+        ev.held_days = daysBetween(h.opened, t.date);
         h.cost -= avg * part;
         h.quantity -= part;
         reduceToday(h, part);
         if (h.quantity < EPS) {
+          ev.closes = true;
           h.quantity = 0;
           h.cost = 0;
           h.opened = null;
@@ -109,9 +141,11 @@ export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
         if (h.quantity < EPS) break;
         const part = Math.min(t.quantity, h.quantity);
         h.cost -= (h.cost / h.quantity) * part;
+        ev.held_days = daysBetween(h.opened, t.date);
         h.quantity -= part;
         reduceToday(h, part);
         if (h.quantity < EPS) {
+          ev.closes = true;
           h.quantity = 0;
           h.cost = 0;
           h.opened = null;
@@ -123,13 +157,106 @@ export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
         break;
       case "fee":
         h.realized -= eur(total + t.fees + t.taxes);
+        ev.realized = -eur(total + t.fees + t.taxes);
         break;
       case "split":
         if (t.quantity > 0) h.quantity *= t.quantity;
         break;
     }
+    if (onEvent) {
+      ev.quantity_after = h.quantity;
+      onEvent(ev);
+    }
   }
   return [...map.values()];
+}
+
+export type ClosedPosition = {
+  portfolio_id: string;
+  symbol: string;
+  name: string | null;
+  opened: string;
+  closed: string;
+  /** EUR, Summe der Verkäufe und Gebühren der Periode */
+  realized: number;
+  /** EUR, Dividenden der Periode */
+  dividends: number;
+  /** transfer_out = Umbuchung in ein anderes Depot, kein Handel */
+  ended_by: "sell" | "transfer_out";
+};
+
+export type YearSummary = {
+  year: number;
+  portfolio_id: string;
+  /** EUR, Summe der Verkäufe mit Gewinn */
+  gains: number;
+  /** EUR, Summe der Verkäufe mit Verlust (negativ) */
+  losses: number;
+  dividends: number;
+  /** Gebühren aus Gebühren-Buchungen und den Gebührenfeldern aller Buchungen (informativ, bei Verkäufen schon im Ergebnis) */
+  fees: number;
+};
+
+/**
+ * Alle Buchungen mit ihrer Wirkung (neueste zuerst), geschlossene Positionen und Jahressummen.
+ * Rechnet mit denselben Durchschnittskosten wie `holdings`.
+ */
+export function activity(txs: Tx[], fx: FxRates): { events: TxEvent[]; closed: ClosedPosition[]; years: YearSummary[] } {
+  const events: TxEvent[] = [];
+  const closed: ClosedPosition[] = [];
+  const periods = new Map<string, { opened: string; realized: number; dividends: number }>();
+  const years = new Map<string, YearSummary>();
+  const names = new Map<string, string | null>();
+  const fin = (n: number) => (Number.isFinite(n) ? n : 0);
+  replay(txs, fx, undefined, (e) => {
+    events.push(e);
+    const t = e.tx;
+    const key = `${t.portfolio_id}|${t.symbol}`;
+    if (t.name) names.set(key, t.name);
+    const eur = (amount: number) => fin(toEur(amount, t.currency, fx, t.fx_rate));
+    const yk = `${t.date.slice(0, 4)}|${t.portfolio_id}`;
+    let y = years.get(yk);
+    if (!y) {
+      y = { year: Number(t.date.slice(0, 4)), portfolio_id: t.portfolio_id, gains: 0, losses: 0, dividends: 0, fees: 0 };
+      years.set(yk, y);
+    }
+    y.fees += eur(t.fees);
+    if (t.type === "fee") y.fees += eur((t.quantity > 0 ? t.quantity * t.price : t.price) + t.taxes);
+    if (t.type === "sell" && e.realized != null && Number.isFinite(e.realized)) {
+      if (e.realized >= 0) y.gains += e.realized;
+      else y.losses += e.realized;
+    }
+    let div = 0;
+    if (t.type === "dividend") {
+      div = eur((t.quantity > 0 ? t.quantity * t.price : t.price) - t.fees - t.taxes);
+      y.dividends += div;
+    }
+    // Perioden einer Position: von Bestand null bis wieder null
+    const opening = (t.type === "buy" || t.type === "transfer_in") && !periods.has(key);
+    if (opening) periods.set(key, { opened: t.date, realized: 0, dividends: 0 });
+    const p = periods.get(key);
+    if (!p) return;
+    if (t.type === "sell" || t.type === "fee") p.realized += fin(e.realized ?? 0);
+    p.dividends += div;
+    if (e.closes) {
+      closed.push({
+        portfolio_id: t.portfolio_id,
+        symbol: t.symbol,
+        name: names.get(key) ?? null,
+        opened: p.opened,
+        closed: t.date,
+        realized: p.realized,
+        dividends: p.dividends,
+        ended_by: t.type === "transfer_out" ? "transfer_out" : "sell",
+      });
+      periods.delete(key);
+    }
+  });
+  return {
+    events: events.reverse(),
+    closed: closed.reverse(),
+    years: [...years.values()].sort((a, b) => b.year - a.year || a.portfolio_id.localeCompare(b.portfolio_id)),
+  };
 }
 
 /** Abgang mindert zuerst die heute gekauften Stücke (anteilig am Kaufwert). */
@@ -255,4 +382,44 @@ export function sum(rows: Pick<Position, "value" | "cost" | "day">[]): Totals {
   const day = priced.reduce((s, r) => s + (r.day ?? 0), 0);
   const gain = value - cost;
   return { value, cost, gain, gain_pct: cost > 0 ? gain / cost : null, day, day_pct: value - day > 0 ? day / (value - day) : null };
+}
+
+/** Betrag einer Buchung in EUR: Kauf inkl. Gebühren, Verkauf und Dividende nach Gebühren und Steuern. Split und Umbuchung ohne Betrag. */
+export function eventAmount(e: TxEvent, fx: FxRates): number | null {
+  const t = e.tx;
+  const total = t.quantity > 0 ? t.quantity * t.price : t.price;
+  const v = (n: number) => toEur(n, t.currency, fx, t.fx_rate);
+  switch (t.type) {
+    case "buy":
+      return v(total + t.fees + Math.max(0, t.taxes));
+    case "sell":
+      return v(total - t.fees - t.taxes);
+    case "dividend":
+      return v(total - t.fees - t.taxes);
+    case "fee":
+      return v(total + t.fees + t.taxes);
+    default:
+      return null;
+  }
+}
+
+export type ActivitySummary = { gains: number; losses: number; net: number; dividends: number; fees: number; sales: number };
+
+/** Summen über eine (gefilterte) Liste von Buchungen; Verkäufe ohne Bestand zählen mit, haben aber kein Ergebnis. */
+export function summarize(events: TxEvent[], fx: FxRates): ActivitySummary {
+  const s: ActivitySummary = { gains: 0, losses: 0, net: 0, dividends: 0, fees: 0, sales: 0 };
+  const fin = (n: number | null) => (n != null && Number.isFinite(n) ? n : 0);
+  for (const e of events) {
+    const t = e.tx;
+    s.fees += fin(toEur(t.fees, t.currency, fx, t.fx_rate));
+    if (t.type === "sell") {
+      s.sales++;
+      const r = fin(e.realized);
+      if (r >= 0) s.gains += r;
+      else s.losses += r;
+    } else if (t.type === "dividend") s.dividends += fin(eventAmount(e, fx));
+    else if (t.type === "fee") s.fees += fin(eventAmount(e, fx)) - fin(toEur(t.fees, t.currency, fx, t.fx_rate));
+  }
+  s.net = s.gains + s.losses;
+  return s;
 }

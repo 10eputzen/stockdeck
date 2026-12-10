@@ -1,7 +1,9 @@
 // MCP-Werkzeuge fürs Portfolio: Übersicht, Transaktionen lesen und gebündelt anlegen.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { SYMBOL_RE } from "../_shared/finnhub.ts";
-import { ISIN_RE, portfolioOverview, resolveIsins, TX_COLS } from "../_shared/portfolio.ts";
+import { getFx, ISIN_RE, portfolioOverview, resolveIsins, TX_COLS } from "../_shared/portfolio.ts";
+import type { Tx } from "../_shared/positions.ts";
+import { buildTrades, LIST_TRADES_TOOL } from "./trades.ts";
 
 export class PortfolioError extends Error {}
 
@@ -34,6 +36,7 @@ export const PORTFOLIO_TOOLS = [
     },
     annotations: { title: "Transaktionen", readOnlyHint: true },
   },
+  LIST_TRADES_TOOL,
   {
     name: "add_transactions",
     description:
@@ -115,6 +118,36 @@ export async function callPortfolioTool(
       const { data, error } = await q.order("date", { ascending: false }).order("created_at", { ascending: false }).limit(limit);
       if (error) throw error;
       return { count: data.length, transactions: data };
+    }
+    case "list_trades": {
+      let q = db.from("transactions").select(TX_COLS).eq("user_id", userId);
+      if (args.portfolio) q = q.eq("portfolio_id", (await findPortfolio(db, userId, args.portfolio, false)).id);
+      if (args.symbol) q = q.eq("symbol", String(args.symbol).trim().toUpperCase());
+      // Der Server kappt Antworten bei max_rows (1000): seitenweise lesen, stabil sortiert, sonst fehlen Buchungen im Ergebnis
+      const loadAll = async () => {
+        const rows: unknown[] = [];
+        for (let from = 0; from < 50000; from += 1000) {
+          const { data, error } = await q.order("date").order("created_at").order("id").range(from, from + 999);
+          if (error) throw error;
+          rows.push(...data);
+          if (data.length < 1000) break;
+        }
+        return rows;
+      };
+      const [txRows, pfs, fx] = await Promise.all([
+        loadAll(),
+        db.from("portfolios").select("id, name").eq("user_id", userId),
+        getFx(),
+      ]);
+      if (pfs.error) throw pfs.error;
+      const year = args.year == null ? undefined : Math.floor(num(args.year));
+      if (year != null && !(year >= 1990 && year <= 2100)) throw new PortfolioError("year muss ein Kalenderjahr sein.");
+      return buildTrades(
+        txRows as Tx[],
+        new Map(pfs.data.map((p) => [p.id as string, p.name as string])),
+        fx.rates,
+        { year, type: args.type === "all" ? "all" : "sell", limit: num(args.limit, 100) },
+      );
     }
     case "add_transactions": {
       const list = Array.isArray(args.transactions) ? (args.transactions as Record<string, unknown>[]) : [];
