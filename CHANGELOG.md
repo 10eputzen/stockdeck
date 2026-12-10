@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Portfolios with more than 1000 transactions: the app, the MCP portfolio tools and the alert evaluation now read all transactions page by page. Before, everything beyond the first 1000 rows was silently ignored (#44).
 - Chart: after reverse splits the chart shows the prices actually traded at the time instead of the split-adjusted ones (for example a few dollars instead of 200,000 $ in 2008). Very wide price ranges use a logarithmic scale, so the axis no longer shows negative prices. Colour and percentage change follow the displayed prices, and split days are marked in the chart (for example 1:30).
 
 ## [1.3.1] – 2026-12-09

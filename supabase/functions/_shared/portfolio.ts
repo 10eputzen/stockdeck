@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { getQuotes } from "./finnhub.ts";
 import { dayKey, dayStartIn, holdings, sum, valuate, type FxRates, type PriceInfo, type Tx } from "./positions.ts";
+import { fetchAllRows } from "./pagedRows.ts";
 import { provider } from "./providers/index.ts";
 
 export const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
@@ -70,13 +71,9 @@ export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClien
   // Archivierte Depots nur auf ausdrückliche Nachfrage
   const chosen = (pfs ?? []).filter((p) => (filter ? p.id === filter || p.name.toLowerCase() === filter.toLowerCase() : !p.archived));
   if (chosen.length === 0) return { currency: "EUR", portfolios: [], totals: sum([]), fx_date: null };
-  const { data: txs, error: e2 } = await db
-    .from("transactions")
-    .select(TX_COLS)
-    .eq("user_id", userId)
-    .in("portfolio_id", chosen.map((p) => p.id))
-    .limit(20000);
-  if (e2) throw e2;
+  const txs = await fetchAllRows((from, to) =>
+    db.from("transactions").select(TX_COLS).eq("user_id", userId).in("portfolio_id", chosen.map((p) => p.id)).order("date").order("created_at").order("id").range(from, to)
+  );
   const fx = await getFx();
   const hs = holdings((txs ?? []) as Tx[], fx.rates, dayKey(new Date(), DAY_TZ));
   const symbols = [...new Set(hs.filter((h) => h.quantity > 0).map((h) => h.symbol))];
