@@ -63,11 +63,12 @@ const TX_COLS = "id, portfolio_id, symbol, isin, name, type, date, quantity, pri
 export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClient, userId: string, filter?: string) {
   const { data: pfs, error } = await db
     .from("portfolios")
-    .select("id, name, currency, position")
+    .select("id, name, currency, position, archived")
     .eq("user_id", userId)
     .order("position");
   if (error) throw error;
-  const chosen = (pfs ?? []).filter((p) => !filter || p.id === filter || p.name.toLowerCase() === filter.toLowerCase());
+  // Archivierte Depots nur auf ausdrückliche Nachfrage
+  const chosen = (pfs ?? []).filter((p) => (filter ? p.id === filter || p.name.toLowerCase() === filter.toLowerCase() : !p.archived));
   if (chosen.length === 0) return { currency: "EUR", portfolios: [], totals: sum([]), fx_date: null };
   const { data: txs, error: e2 } = await db
     .from("transactions")

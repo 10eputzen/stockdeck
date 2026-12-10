@@ -415,7 +415,14 @@
       "unitD": "d",
       "unitM": "m",
       "unitY": "y"
-    }
+    },
+    "archive": "Archive",
+    "archivedTitle": "Archived portfolios",
+    "archivedTag": "archived",
+    "restoreDepot": "Restore",
+    "depotArchived": "Portfolio “{{name}}” archived. Its transactions stay in Activity.",
+    "depotRestored": "Portfolio “{{name}}” restored.",
+    "archiveError": "Could not change the portfolio."
   },
   "detail": {
     "closePrice": "Close",

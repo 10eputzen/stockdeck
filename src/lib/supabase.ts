@@ -230,7 +230,7 @@ export const fetchMetrics = (symbol: string) =>
 import type { TxType } from '../../supabase/functions/_shared/positions.ts'
 export type { Tx, TxType, FxRates, Holding, Position, Totals } from '../../supabase/functions/_shared/positions.ts'
 
-export type Portfolio = { id: string; name: string; currency: string; position: number; collapsed: boolean }
+export type Portfolio = { id: string; name: string; currency: string; position: number; collapsed: boolean; archived: boolean }
 
 export type Transaction = {
   id: string

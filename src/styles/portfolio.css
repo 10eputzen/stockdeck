@@ -225,3 +225,4 @@ button.pf-legend-row:hover { background: var(--hover); }
 .row.act-row .act-pct { display: block; margin: 0; line-height: 1.1; }
 .act-closed-head .small { margin: 0; }
 .act-closed-head .grow { flex: 1; }
+.arch-list { margin: 0; padding: 0 14px 12px; }

@@ -144,7 +144,7 @@ export function ActivityTab({
 
       {dialog && data && (
         <TxDialog
-          portfolios={data.portfolios}
+          portfolios={data.portfolios.filter((p) => !p.archived || (dialog !== 'new' && p.id === dialog.portfolio_id))}
           tx={dialog === 'new' ? undefined : dialog}
           defaultPortfolio={params.pf}
           onClose={() => setDialog(null)}

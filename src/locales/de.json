@@ -415,7 +415,14 @@
       "unitD": "T",
       "unitM": "M",
       "unitY": "J"
-    }
+    },
+    "archive": "Archivieren",
+    "archivedTitle": "Archivierte Depots",
+    "archivedTag": "archiviert",
+    "restoreDepot": "Wiederherstellen",
+    "depotArchived": "Depot „{{name}}“ archiviert. Die Buchungen bleiben in den Aktivitäten.",
+    "depotRestored": "Depot „{{name}}“ wiederhergestellt.",
+    "archiveError": "Das Depot konnte nicht geändert werden."
   },
   "detail": {
     "closePrice": "Schlusskurs",

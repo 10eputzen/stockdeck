@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Activity view: all transactions with realized gain and holding period per sale, closed positions, yearly summary; MCP tool `list_trades`.
+- Portfolios without open positions can be archived instead of deleted. Archived portfolios leave the positions view, their transactions stay in Activity, and they can be restored. Needs the migration `20261210000000_portfolio_archive`.
 
 ### Fixed
 
