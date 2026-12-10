@@ -23,6 +23,7 @@ import {
 import { AnalysisCard } from './portfolio/AnalysisCard'
 import { HistoryCard } from './portfolio/HistoryCard'
 import { ActivityTab } from './portfolio/ActivityTab'
+import { ArchivedDepots } from './portfolio/ArchivedDepots'
 import { PfMenu, PosHead, PosRow, TotalsCard, type Mode } from './portfolio/Rows'
 import { pfDir as dirOf } from './portfolio/format'
 import { TxDialog } from './TxDialog'
@@ -54,7 +55,7 @@ function usePortfolio(userId: string) {
   const [refreshing, setRefreshing] = useState(false)
   const loadInner = useCallback(async () => {
     const [pf, tx, fx] = await Promise.all([
-      supabase.from('portfolios').select('id, name, currency, position, collapsed').order('position'),
+      supabase.from('portfolios').select('id, name, currency, position, collapsed, archived').order('position'),
       supabase.from('transactions').select(TX_COLS).order('date').limit(20000),
       fetchFx().catch(() => null),
     ])
@@ -169,6 +170,12 @@ export function PortfolioPage({
     if (error) onToast(t('portfolio.renameError'))
     load()
   }
+  async function setArchived(p: Portfolio, archived: boolean) {
+    setData((d) => d && { ...d, portfolios: d.portfolios.map((x) => (x.id === p.id ? { ...x, archived } : x)) })
+    const { error } = await supabase.from('portfolios').update({ archived }).eq('id', p.id)
+    onToast(error ? t('portfolio.archiveError') : t(archived ? 'portfolio.depotArchived' : 'portfolio.depotRestored', { name: p.name }))
+    load()
+  }
   async function deletePortfolio(p: Portfolio) {
     const n = data?.txs.filter((tx) => tx.portfolio_id === p.id).length ?? 0
     if (!(await confirm({ title: t('portfolio.deleteDepotTitle', { name: p.name }), message: t('portfolio.deleteDepotMessage', { count: n }), confirmLabel: t('portfolio.deleteConfirm'), danger: true }))) return
@@ -198,6 +205,8 @@ export function PortfolioPage({
 
   const loading = !data
   const empty = data && data.portfolios.length === 0
+  const activeDepots = data?.portfolios.filter((p) => !p.archived) ?? []
+  const archivedDepots = data?.portfolios.filter((p) => p.archived) ?? []
   const viewSwitch = (
     <div className={`seg pf-view ${narrow ? 'wide' : ''} ${activityView ? 'solo' : ''}`} role="group" aria-label={t('portfolio.activity.viewAria')}>
       {(['positions', 'activity'] as PfView[]).map((v) => (
@@ -280,7 +289,7 @@ export function PortfolioPage({
           {!narrow && <PosHead mode={mode} />}
           {loading
             ? Array.from({ length: 5 }, (_, i) => <PosRow key={i} mode={mode} narrow={narrow} />)
-            : data.portfolios.map((p) => {
+            : activeDepots.map((p) => {
                 const rows = view!.positions.filter((r) => r.portfolio_id === p.id)
                 const tot = sum(rows)
                 return (
@@ -301,7 +310,7 @@ export function PortfolioPage({
                       <span className={`num small pf-headchg ${dirOf(mode === 'day' ? tot.day : tot.gain)}`}>
                         {(mode === 'day' ? tot.day_pct : tot.gain_pct) == null ? '' : pct.format((mode === 'day' ? tot.day_pct : tot.gain_pct)!)}
                       </span>
-                      <PfMenu onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
+                      <PfMenu onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
                     </div>
                     {!p.collapsed &&
                       (rows.length ? (
@@ -319,16 +328,17 @@ export function PortfolioPage({
       {data && view && data.portfolios.length > 0 && (
         <AnalysisCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} txs={data.txs} fx={data.fx} onOpen={onOpen} />
       )}
+      {archivedDepots.length > 0 && <ArchivedDepots depots={archivedDepots} onRestore={(p) => setArchived(p, false)} />}
       {data && data.portfolios.length > 0 && (
         <p className="muted small">{t('portfolio.valuationNote')}</p>
       )}
         </>
       )}
 
-      {dialog === 'tx' && data && <TxDialog portfolios={data.portfolios} onClose={() => setDialog(null)} onSaved={done} />}
+      {dialog === 'tx' && data && <TxDialog portfolios={activeDepots} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog === 'csv' && data && (
         <CsvImport
-          portfolios={data.portfolios}
+          portfolios={activeDepots}
           knownIds={new Set(data.txs.map((tx) => tx.external_id).filter((x): x is string => Boolean(x)))}
           onClose={() => setDialog(null)}
           onDone={done}

@@ -15,7 +15,7 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
   const [msg, setMsg] = useState<string | null>(null)
   const load = useCallback(async () => {
     const [pf, tx, fx] = await Promise.all([
-      supabase.from('portfolios').select('id, name, currency, position, collapsed').order('position'),
+      supabase.from('portfolios').select('id, name, currency, position, collapsed, archived').order('position'),
       supabase.from('transactions').select(TX_COLS).eq('symbol', symbol).order('date', { ascending: false }),
       fetchFx().catch(() => ({ rates: { EUR: 1 } })),
     ])
@@ -106,7 +106,7 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
       )}
       {edit && (
         <TxDialog
-          portfolios={state.portfolios}
+          portfolios={state.portfolios.filter((p) => !p.archived || (edit !== 'new' && p.id === edit.portfolio_id))}
           tx={edit === 'new' ? undefined : edit}
           symbol={symbol}
           onClose={() => setEdit(null)}

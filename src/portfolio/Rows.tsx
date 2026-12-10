@@ -7,7 +7,7 @@ import { Logo } from '../ui/Logo'
 import { Sk } from '../ui/Skeleton'
 import { pfDir as dirOf, qty, share } from './format'
 
-export function PfMenu({ onRename, onExport, onDelete }: { onRename: () => void; onExport: () => void; onDelete: () => void }) {
+export function PfMenu({ onRename, onExport, onDelete, onArchive }: { onRename: () => void; onExport: () => void; onDelete: () => void; /** nur für Depots ohne offene Positionen */ onArchive?: () => void }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
@@ -23,6 +23,11 @@ export function PfMenu({ onRename, onExport, onDelete }: { onRename: () => void;
           <button role="menuitem" onClick={() => (setOpen(false), onExport())}>
             {t('portfolio.exportCsv')}
           </button>
+          {onArchive && (
+            <button role="menuitem" onClick={() => (setOpen(false), onArchive())}>
+              {t('portfolio.archive')}
+            </button>
+          )}
           <button role="menuitem" className="danger-text" onClick={() => (setOpen(false), onDelete())}>
             {t('portfolio.deleteConfirm')}
           </button>

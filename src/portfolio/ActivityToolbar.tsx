@@ -33,7 +33,7 @@ export function ActivityToolbar({
   )
   return (
     <div className="act-toolbar">
-      {field('pf', t('portfolio.activity.filterDepot'), t('portfolio.activity.allDepots'), portfolios.map((p) => [p.id, p.name]))}
+      {field('pf', t('portfolio.activity.filterDepot'), t('portfolio.activity.allDepots'), portfolios.map((p) => [p.id, p.archived ? `${p.name} (${t('portfolio.archivedTag')})` : p.name]))}
       {field('y', t('portfolio.activity.filterYear'), t('portfolio.activity.allYears'), years.map((y) => [y, y]))}
       {field(
         't',
