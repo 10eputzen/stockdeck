@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { getQuotes } from "../_shared/finnhub.ts";
 import { getEvents } from "../_shared/fundamentals.ts";
+import { fetchAllRows } from "../_shared/pagedRows.ts";
 import { getFx } from "../_shared/portfolio.ts";
 import { holdings, type Tx } from "../_shared/positions.ts";
 import { isAllowedOrigin } from "../_shared/cors.ts";
@@ -65,13 +66,15 @@ async function run(admin: SupabaseClient) {
   const fpUsers = [...new Set(all.filter((r) => r.kind.startsWith("finanzplan")).map((r) => r.user_id))];
   const txByUser = new Map<string, (Tx & { isin: string | null })[]>();
   if (fpUsers.length) {
-    const { data: txs, error: txErr } = await admin
-      .from("transactions")
-      .select("user_id, portfolio_id, symbol, isin, name, type, date, quantity, price, currency, fees, taxes, fx_rate, created_at")
-      .in("user_id", fpUsers)
-      .limit(50000);
-    if (txErr) throw txErr;
-    for (const t of txs ?? []) {
+    const txs = await fetchAllRows((from, to) =>
+      admin
+        .from("transactions")
+        .select("id, user_id, portfolio_id, symbol, isin, name, type, date, quantity, price, currency, fees, taxes, fx_rate, created_at")
+        .in("user_id", fpUsers)
+        .order("id")
+        .range(from, to)
+    );
+    for (const t of txs) {
       const list = txByUser.get(t.user_id) ?? [];
       list.push(t as Tx & { isin: string | null });
       txByUser.set(t.user_id, list);

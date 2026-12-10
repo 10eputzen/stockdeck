@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { SYMBOL_RE } from "../_shared/finnhub.ts";
 import { getFx, ISIN_RE, portfolioOverview, resolveIsins, TX_COLS } from "../_shared/portfolio.ts";
+import { fetchAllRows } from "../_shared/pagedRows.ts";
 import type { Tx } from "../_shared/positions.ts";
 import { buildTrades, LIST_TRADES_TOOL } from "./trades.ts";
 
@@ -123,17 +124,7 @@ export async function callPortfolioTool(
       let q = db.from("transactions").select(TX_COLS).eq("user_id", userId);
       if (args.portfolio) q = q.eq("portfolio_id", (await findPortfolio(db, userId, args.portfolio, false)).id);
       if (args.symbol) q = q.eq("symbol", String(args.symbol).trim().toUpperCase());
-      // Der Server kappt Antworten bei max_rows (1000): seitenweise lesen, stabil sortiert, sonst fehlen Buchungen im Ergebnis
-      const loadAll = async () => {
-        const rows: unknown[] = [];
-        for (let from = 0; from < 50000; from += 1000) {
-          const { data, error } = await q.order("date").order("created_at").order("id").range(from, from + 999);
-          if (error) throw error;
-          rows.push(...data);
-          if (data.length < 1000) break;
-        }
-        return rows;
-      };
+      const loadAll = () => fetchAllRows((from, to) => q.order("date").order("created_at").order("id").range(from, to));
       const [txRows, pfs, fx] = await Promise.all([
         loadAll(),
         db.from("portfolios").select("id, name").eq("user_id", userId),

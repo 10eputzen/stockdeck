@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { afterServerRefresh, staleSymbols } from './lib/staleQuotes'
 import { PullToRefresh } from './ui/PullToRefresh'
 import { useTranslation } from 'react-i18next'
+import { fetchAllRows } from '../supabase/functions/_shared/pagedRows.ts'
 import { dayKey, holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
@@ -56,7 +57,8 @@ function usePortfolio(userId: string) {
   const loadInner = useCallback(async () => {
     const [pf, tx, fx] = await Promise.all([
       supabase.from('portfolios').select('id, name, currency, position, collapsed, archived').order('position'),
-      supabase.from('transactions').select(TX_COLS).order('date').limit(20000),
+      fetchAllRows((from, to) => supabase.from('transactions').select(TX_COLS).order('date').order('created_at').order('id').range(from, to))
+        .then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
       fetchFx().catch(() => null),
     ])
     if (pf.error || tx.error) {
