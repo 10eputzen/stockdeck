@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Market tab: a map of the largest US stocks grouped by sector. Tile size is market cap, colour is today's change, a click opens the detail page. Top 50 or top 100 (top 50 on phones). One shared snapshot refreshed at most every 5 minutes during the US session. Needs the migration `20261213000000_market_snapshot` and the updated `market` function (deploy the migration first). Custom providers can supply `dayChanges` and `shares_out` (see `supabase/functions/_shared/providers/README.md`).
+
 ## [1.5.0] – 2026-12-13
 
 ### Added

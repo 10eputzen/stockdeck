@@ -1,0 +1,33 @@
+/* Market map: treemap of the largest US stocks, tiles positioned absolutely from the layout */
+.mm { position: relative; width: 100%; overflow: hidden; }
+.mm-sector { display: contents; }
+.mm-title {
+  position: absolute; margin: 0; height: 18px; line-height: 18px; padding: 0 2px; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; font-size: 0.7rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+}
+.mm-tile {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: 2px; margin: 0; overflow: hidden; border: 0; border-radius: 0; cursor: pointer; color: var(--text);
+  background: var(--surface); transition: background-color 0.4s ease, outline-color 0.12s ease;
+  outline: 1px solid transparent; outline-offset: -1px;
+}
+.mm-tile.up { background: color-mix(in srgb, var(--up) var(--heat, 0%), var(--surface)); }
+.mm-tile.down { background: color-mix(in srgb, var(--down) var(--heat, 0%), var(--surface)); }
+.mm-tile:hover, .mm-tile:focus-visible { outline-color: var(--accent); z-index: 1; }
+.mm-head { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.mm-head .logo { flex: none; }
+.mm-sym { font-weight: 700; letter-spacing: 0.03em; font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; }
+.mm-pct { font-weight: 600; font-size: 0.7rem; }
+.mm-price { font-size: 0.75rem; opacity: 0.8; }
+.mm-tile.s-m .mm-sym, .mm-tile.s-m .mm-pct { font-size: 0.8rem; }
+.mm-tile.s-l .mm-sym { font-size: 1rem; }
+.mm-tile.s-l .mm-pct { font-size: 0.95rem; }
+.mm-asof { margin-left: auto; }
+.mm.sk-map { background: var(--border); opacity: 0.4; animation: none; }
+@media (prefers-reduced-motion: reduce) { .mm-tile { transition: none; } }
+.mpage-market .refreshbtn { display: grid; place-items: center; padding: 0 10px; margin-left: auto; }
+.mpage-market .refreshbtn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mpage-market .seg + .refreshbtn { margin-left: 0; }
+.mpage-market .heat-breadth { flex-wrap: wrap; row-gap: 2px; margin-bottom: 8px; }
+.mpage-market .heat-breadth > span { white-space: nowrap; }

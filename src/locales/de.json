@@ -139,6 +139,7 @@
     "addGroupShort": "+ Gruppe",
     "import": "Import",
     "tabWatchlist": "Watchlist",
+    "tabMarket": "Markt",
     "tabPortfolio": "Portfolio",
     "tabAccount": "Konto",
     "tabAccountAlerts": "Konto & Alarme",
@@ -738,6 +739,30 @@
     "private": "Nur für dich sichtbar, speichert automatisch.",
     "error": "Speichern fehlgeschlagen, bitte erneut tippen.",
     "mcpHint": "Auch per MCP lesbar (get_notes, set_note)."
+  },
+  "market": {
+    "title": "Markt",
+    "count": "Anzahl Aktien",
+    "top": "Top {{n}}",
+    "asOf": "Stand {{time}} (New York {{ny}})",
+    "asOfShort": "Stand {{time}}",
+    "closeOf": "Schluss vom {{date}}",
+    "empty": "Für diesen Kursanbieter gibt es keine Marktdaten.",
+    "error": "Die Marktkarte konnte nicht geladen werden.",
+    "tile": "{{name}} ({{symbol}}): {{pct}}, {{price}}, Marktkapitalisierung {{cap}}",
+    "sector": {
+      "tech": "Informationstechnologie",
+      "communication": "Kommunikation",
+      "consumer_disc": "Zyklischer Konsum",
+      "consumer_staples": "Basiskonsum",
+      "health": "Gesundheit",
+      "financials": "Finanzen",
+      "industrials": "Industrie",
+      "energy": "Energie",
+      "materials": "Grundstoffe",
+      "utilities": "Versorger",
+      "real_estate": "Immobilien"
+    }
   },
   "heatmap": {
     "tiles": "Kacheln",

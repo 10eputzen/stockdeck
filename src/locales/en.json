@@ -139,6 +139,7 @@
     "addGroupShort": "+ Group",
     "import": "Import",
     "tabWatchlist": "Watchlist",
+    "tabMarket": "Market",
     "tabPortfolio": "Portfolio",
     "tabAccount": "Account",
     "tabAccountAlerts": "Account & Alerts",
@@ -738,6 +739,30 @@
     "private": "Only visible to you, saves automatically.",
     "error": "Saving failed, please type again.",
     "mcpHint": "Also available via MCP (get_notes, set_note)."
+  },
+  "market": {
+    "title": "Market",
+    "count": "Number of stocks",
+    "top": "Top {{n}}",
+    "asOf": "As of {{time}} (New York {{ny}})",
+    "asOfShort": "As of {{time}}",
+    "closeOf": "Close of {{date}}",
+    "empty": "Market data is not available for this data provider.",
+    "error": "The market map could not be loaded.",
+    "tile": "{{name}} ({{symbol}}): {{pct}}, {{price}}, market cap {{cap}}",
+    "sector": {
+      "tech": "Information technology",
+      "communication": "Communication",
+      "consumer_disc": "Consumer discretionary",
+      "consumer_staples": "Consumer staples",
+      "health": "Health care",
+      "financials": "Financials",
+      "industrials": "Industrials",
+      "energy": "Energy",
+      "materials": "Materials",
+      "utilities": "Utilities",
+      "real_estate": "Real estate"
+    }
   },
   "heatmap": {
     "tiles": "Tiles",

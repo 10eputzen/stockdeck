@@ -47,7 +47,7 @@ describe('default provider (Finnhub + Yahoo)', () => {
   it('implements every method of the interface', () => {
     const p = PROVIDERS.default
     expect(p.id).toBe('default')
-    for (const m of ['quote', 'search', 'chart', 'news', 'profile', 'earnings', 'metrics', 'signals', 'isins'] as const) {
+    for (const m of ['quote', 'search', 'chart', 'news', 'profile', 'earnings', 'metrics', 'signals', 'isins', 'dayChanges'] as const) {
       expect(typeof p[m]).toBe('function')
     }
   })
@@ -95,6 +95,22 @@ describe('default provider (Finnhub + Yahoo)', () => {
     const q = await PROVIDERS.default.quote('VOD.L')
     expect(q).toMatchObject({ symbol: 'VOD.L', price: 70, prev_close: 69, currency: 'GBP', day_high: 71 })
     expect(calls.some((u) => u.includes('finnhub'))).toBe(false)
+  })
+
+  it('reads price and previous close of many symbols for the market map, skipping unknown ones', async () => {
+    stubFetch([
+      [/chart\/AAPL\?/, { chart: { result: [{ meta: { regularMarketPrice: 200, chartPreviousClose: 198, regularMarketTime: 1764000000 } }] } }],
+      [/chart\/BRK-B\?/, { chart: { result: [{ meta: { regularMarketPrice: 500, chartPreviousClose: 490, regularMarketTime: 1764000100 } }] } }],
+    ])
+    expect(await PROVIDERS.default.dayChanges(['AAPL', 'BRK.B', 'ZZZZ'])).toEqual([
+      { symbol: 'AAPL', price: 200, prev_close: 198, time: new Date(1764000000 * 1000).toISOString() },
+      { symbol: 'BRK.B', price: 500, prev_close: 490, time: new Date(1764000100 * 1000).toISOString() },
+    ])
+  })
+
+  it('reads shares outstanding (millions) from the Finnhub profile', async () => {
+    stubFetch([[/stock\/profile2\?symbol=AAPL/, { name: 'Apple Inc', logo: 'https://x/a.png', shareOutstanding: 14776.35 }]])
+    expect(await PROVIDERS.default.profile('AAPL')).toEqual({ name: 'Apple Inc', logo_url: 'https://x/a.png', shares_out: 14776350000 })
   })
 
   it('has no earnings dates outside the US and asks nobody', async () => {

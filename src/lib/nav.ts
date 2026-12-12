@@ -14,9 +14,9 @@ export function useNarrow(): boolean {
   )
 }
 
-/** Bereiche der Navigation (Handy unten, Desktop oben: Watchlist und Portfolio). */
-export type Route = 'liste' | 'suche' | 'portfolio' | 'konto'
-const ROUTES: Route[] = ['liste', 'suche', 'portfolio', 'konto']
+/** Bereiche der Navigation (Handy unten, Desktop oben: Watchlist, Markt und Portfolio). */
+export type Route = 'liste' | 'suche' | 'markt' | 'portfolio' | 'konto'
+const ROUTES: Route[] = ['liste', 'suche', 'markt', 'portfolio', 'konto']
 const SYMBOL_RE = /^[A-Z0-9.\-:]{1,20}$/
 
 export type Loc = { route: Route; symbol: string | null }
