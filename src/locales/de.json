@@ -502,7 +502,10 @@
       "pdfSales": "Verkäufe",
       "pdfFootnote": "* Buchung mit Hinweis (fehlende Käufe, Wechselkurs, Einbuchung oder geschätzte Anlageklasse). Erstellt mit stockdeck.",
       "colCostShort": "Kosten",
-      "flag_unsupported_short": "Derivat ohne Eröffnungsbuchung (z. B. Short-CFD): Ergebnis nicht verlässlich, bitte mit der Broker-Abrechnung prüfen."
+      "flag_unsupported_short": "Derivat ohne Eröffnungsbuchung (z. B. Short-CFD): Ergebnis nicht verlässlich, bitte mit der Broker-Abrechnung prüfen.",
+      "colPerShare": "Kosten je Stück",
+      "perShareShort": "Stück",
+      "soldAt": "Verkauft am {{date}}: {{qty}} Stück, Erlös nach Gebühren {{proceeds}} ({{price}} je Stück)."
     }
   },
   "detail": {

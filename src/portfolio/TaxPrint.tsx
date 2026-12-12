@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AssetClass, TaxYearSummary } from '../../supabase/functions/_shared/fifo.ts'
 import { eur, eurSigned, isoDate } from '../lib/format'
-import { qtyExact } from './format'
+import { perShare, qtyExact } from './format'
 import { CLASS_ORDER, classesOf, type TaxScope } from './taxView'
 
 /**
@@ -93,14 +93,17 @@ export function TaxPrint({
                         </td>
                         <td>{s.isin ?? ''}</td>
                         <td className="num">{qtyExact.format(s.quantity)}</td>
-                        <td className="num">{eur.format(s.proceeds_eur)}</td>
+                        <td className="num">
+                          {eur.format(s.proceeds_eur)}
+                          {s.quantity > 0 && <div className="tp-sub">{perShare.format(s.proceeds_eur / s.quantity)} / {t('portfolio.tax.perShareShort')}</div>}
+                        </td>
                         <td className="num">{eur.format(s.cost_eur)}</td>
                         <td className="num">
                           {eurSigned.format(s.gain_eur)}
                           {s.gain_tax_free_eur !== 0 && ` (+${t('portfolio.tax.taxFree')} ${eurSigned.format(s.gain_tax_free_eur)})`}
                         </td>
                         <td className="num">{s.taxes_withheld_eur ? eur.format(s.taxes_withheld_eur) : ''}</td>
-                        <td className="tp-lots">{s.lots.map((l) => `${isoDate(l.date)}: ${qtyExact.format(l.quantity)} / ${eur.format(l.cost_eur)}`).join('; ')}</td>
+                        <td className="tp-lots">{s.lots.map((l) => `${isoDate(l.date)}: ${qtyExact.format(l.quantity)} × ${l.quantity > 0 ? perShare.format(l.cost_eur / l.quantity) : '–'} = ${eur.format(l.cost_eur)}`).join('; ')}</td>
                       </tr>
                     ))}
                 </tbody>

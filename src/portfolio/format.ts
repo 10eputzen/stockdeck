@@ -10,3 +10,5 @@ const qtySmall = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 4 })
 export const qty = { format: (n: number) => (Math.abs(n) > 0 && Math.abs(n) < 1 ? qtySmall : qty2).format(n) }
 export const qtyExact = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 8 })
 export const share = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
+/** Kurs je Stück: bis zu vier Nachkommastellen, damit Pennystocks (1,32 €) nicht auf ganze Cent gerundet werden. */
+export const perShare = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 })
