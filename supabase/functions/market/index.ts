@@ -2,14 +2,14 @@
 // POST { action: "quotes" | "profiles", symbols: string[] } | { action: "search", q: string }
 //    | { action: "chart", symbol, range, before? } | { action: "news", symbol, offset? }
 //    | { action: "events" | "signals", symbols: string[] } | { action: "metrics", symbol }
-//    | { action: "fx" } | { action: "resolve", isins: string[] }
+//    | { action: "fx" } | { action: "fx_series", from, currencies } | { action: "resolve", isins: string[] }
 //    | { action: "start" } (Liste, Gruppen, geteilte Listen, Admin-Recht, Kurse in einem Aufruf)
 //    | { action: "extras", symbols: string[] } (Logos, Quartalstermine, Signale in einem Aufruf)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getProfiles, getQuotes, searchSymbols, SYMBOL_RE } from "../_shared/finnhub.ts";
 import { getChart, getNewsPage, isRange, NEWS_PAGE } from "../_shared/history.ts";
 import { getEvents, getMetrics } from "../_shared/fundamentals.ts";
-import { getFx, resolveIsins } from "../_shared/portfolio.ts";
+import { getFx, getFxSeries, resolveIsins } from "../_shared/portfolio.ts";
 import { getSignals } from "../_shared/signals.ts";
 import { isAllowedOrigin } from "../_shared/cors.ts";
 import { getExtras, getStart, StartError } from "../_shared/start.ts";
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
   const { data: allowed, error: authError } = await userClient.rpc("is_allowed");
   if (authError || allowed !== true) return json({ error: "forbidden" }, 403);
 
-  let body: { action?: string; symbols?: unknown; swr?: unknown; start?: unknown; q?: unknown; symbol?: unknown; range?: unknown; before?: unknown; offset?: unknown; isins?: unknown };
+  let body: { action?: string; symbols?: unknown; swr?: unknown; start?: unknown; q?: unknown; symbol?: unknown; range?: unknown; before?: unknown; offset?: unknown; isins?: unknown; from?: unknown; currencies?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -86,6 +86,8 @@ Deno.serve(async (req) => {
       return json({ signals: await getSignals(admin, symbols) });
     }
     if (body.action === "fx") return json(await getFx().then(({ date, rates }) => ({ date, rates })));
+    if (body.action === "fx_series")
+      return json({ rates: await getFxSeries(String(body.from ?? ""), Array.isArray(body.currencies) ? body.currencies.map(String) : []) });
     if (body.action === "resolve") {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       return json({ results: await resolveIsins(admin, Array.isArray(body.isins) ? body.isins : []) });

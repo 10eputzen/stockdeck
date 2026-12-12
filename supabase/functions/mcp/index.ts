@@ -35,7 +35,7 @@ import { TOOLS } from "./tools.ts";
 
 const SITE_URL = Deno.env.get("SITE_URL") ?? "";
 
-const SERVER = { name: "stockdeck", version: "1.5.0" };
+const SERVER = { name: "stockdeck", version: "1.6.0" };
 const MAX_ITEMS = 200;
 
 const ALLOWED_ORIGINS = allowedOrigins(SITE_URL, Deno.env.get("MCP_ALLOWED_ORIGINS") ?? "");

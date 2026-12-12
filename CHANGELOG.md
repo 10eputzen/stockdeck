@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Tax report: realized gains and losses per year, portfolio and asset class computed with FIFO lots, each leg at the ECB rate of its trade date; dividends, withheld taxes, flags for bookings that need checking; CSV export and a print layout for a PDF for the tax adviser; own asset class per symbol; MCP tool `tax_report`. Needs the migration `20261212170000_asset_classes` and the updated `market` and `mcp` functions.
+
 ## [1.4.0] – 2026-12-10
 
 ### Added

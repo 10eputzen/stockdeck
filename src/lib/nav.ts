@@ -21,22 +21,23 @@ const SYMBOL_RE = /^[A-Z0-9.\-:]{1,20}$/
 
 export type Loc = { route: Route; symbol: string | null }
 
-/** Ansicht der Portfolio-Seite: Positionen (#/portfolio) oder Aktivitäten (#/portfolio/activity?pf=…&y=…&t=…&q=…). */
-export type PfView = 'positions' | 'activity'
+/** Ansicht der Portfolio-Seite: Positionen (#/portfolio), Aktivitäten (#/portfolio/activity?pf=…&y=…&t=…&q=…) oder Steuerreport (#/portfolio/tax?pf=…&y=…). */
+export type PfView = 'positions' | 'activity' | 'tax'
 export type PfParams = { pf?: string; y?: string; t?: string; q?: string }
 const PF_KEYS: (keyof PfParams)[] = ['pf', 'y', 't', 'q']
 
 export function parsePortfolioHash(hash: string): { view: PfView; params: PfParams } {
   const h = hash.replace(/^#\/?/, '')
   const [path, query = ''] = h.split('?')
-  if (path !== 'portfolio/activity') return { view: 'positions', params: {} }
+  const view: PfView | null = path === 'portfolio/activity' ? 'activity' : path === 'portfolio/tax' ? 'tax' : null
+  if (!view) return { view: 'positions', params: {} }
   const sp = new URLSearchParams(query)
   const params: PfParams = {}
   for (const k of PF_KEYS) {
     const v = sp.get(k)
     if (v) params[k] = v
   }
-  return { view: 'activity', params }
+  return { view, params }
 }
 
 export function portfolioHash(view: PfView, params: PfParams = {}): string {
@@ -44,11 +45,11 @@ export function portfolioHash(view: PfView, params: PfParams = {}): string {
   const sp = new URLSearchParams()
   for (const k of PF_KEYS) if (params[k]) sp.set(k, params[k]!)
   const q = sp.toString()
-  return `#/portfolio/activity${q ? `?${q}` : ''}`
+  return `#/portfolio/${view}${q ? `?${q}` : ''}`
 }
 
 export function parse(hash: string): Loc {
-  const h = hash.replace(/^#\/?/, '').split('?')[0].replace(/^portfolio\/activity$/, 'portfolio')
+  const h = hash.replace(/^#\/?/, '').split('?')[0].replace(/^portfolio\/(activity|tax)$/, 'portfolio')
   if (h.startsWith('s/')) {
     const sym = decodeURIComponent(h.slice(2)).toUpperCase()
     return { route: 'liste', symbol: SYMBOL_RE.test(sym) ? sym : null }
@@ -97,9 +98,11 @@ export function useLocation() {
 export function usePortfolioView() {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash)
   const { view, params } = useMemo(() => parsePortfolioHash(hash), [hash])
-  const setView = (v: PfView) => push(portfolioHash(v, v === 'activity' ? params : {}))
+  // Depot und Jahr gelten in beiden Filteransichten; Typ und Suche nur in den Aktivitäten
+  const setView = (v: PfView) =>
+    push(portfolioHash(v, v === 'activity' ? params : v === 'tax' ? { pf: params.pf, y: params.y } : {}))
   const setParams = (next: PfParams) => {
-    window.history.replaceState(window.history.state, '', portfolioHash('activity', next))
+    window.history.replaceState(window.history.state, '', portfolioHash(view, next))
     window.dispatchEvent(new HashChangeEvent('hashchange'))
   }
   return { view, params, setView, setParams }

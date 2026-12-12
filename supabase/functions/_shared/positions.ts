@@ -7,6 +7,7 @@ export type Tx = {
   id?: string;
   portfolio_id: string;
   symbol: string;
+  isin?: string | null;
   name?: string | null;
   type: TxType;
   date: string;
@@ -52,7 +53,7 @@ export function toEur(amount: number, currency: string, fx: FxRates, rate?: numb
 const EPS = 1e-6;
 
 /** Am selben Tag erst Zugänge, dann Abgänge (Importe kommen ohne Uhrzeit). */
-const RANK: Record<TxType, number> = { buy: 0, transfer_in: 0, split: 1, dividend: 2, fee: 2, sell: 3, transfer_out: 3 };
+export const RANK: Record<TxType, number> = { buy: 0, transfer_in: 0, split: 1, dividend: 2, fee: 2, sell: 3, transfer_out: 3 };
 
 /** Was eine Transaktion bewirkt hat; `replay` meldet es je Transaktion (Zustand nach dem Anwenden). */
 export type TxEvent = {

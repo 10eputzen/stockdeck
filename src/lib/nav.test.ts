@@ -26,4 +26,9 @@ describe('portfolio routes', () => {
     expect(portfolioHash('positions', p)).toBe('#/portfolio')
     expect(portfolioHash('activity', {})).toBe('#/portfolio/activity')
   })
+  it('#49: parses the tax report view and keeps the portfolio route', () => {
+    expect(parsePortfolioHash('#/portfolio/tax?y=2026&pf=abc')).toEqual({ view: 'tax', params: { y: '2026', pf: 'abc' } })
+    expect(portfolioHash('tax', { y: '2025' })).toBe('#/portfolio/tax?y=2025')
+    expect(parse('#/portfolio/tax').route).toBe('portfolio')
+  })
 })
