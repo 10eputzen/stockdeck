@@ -5,7 +5,7 @@ import { chart } from "./chart.ts";
 import { earnings, metrics } from "./fundamentals.ts";
 import { isins } from "./isins.ts";
 import { news } from "./news.ts";
-import { profile, quote, search } from "./quotes.ts";
+import { dayChanges, profile, quote, search } from "./quotes.ts";
 import { signals } from "./signals.ts";
 
-export const finnhubYahoo: MarketProvider = { id: "default", quote, search, chart, news, profile, earnings, metrics, signals, isins };
+export const finnhubYahoo: MarketProvider = { id: "default", quote, search, chart, news, profile, earnings, metrics, signals, isins, dayChanges };

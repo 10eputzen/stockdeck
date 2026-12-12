@@ -1,6 +1,6 @@
 // Kurse, Suche und Firmenprofile: US-Werte über Finnhub (Vor-/Nachbörse von Yahoo), andere Börsen
 // über Yahoo (inoffiziell, nur privat), Kryptowerte über Yahoo und CoinGecko.
-import { SYMBOL_RE, type ProfileData, type Quote, type SearchResult } from "../types.ts";
+import { SYMBOL_RE, type DayChange, type ProfileData, type Quote, type SearchResult } from "../types.ts";
 import { isUsSymbol, yahooFetch, yahooQuote, yahooSearch, yahooSymbol } from "./yahoo.ts";
 import { coinProfile, cryptoHits, cryptoName, cryptoQuery, isCryptoSymbol } from "./crypto.ts";
 import { finnhub } from "./finnhub.ts";
@@ -153,12 +153,36 @@ export async function profile(symbol: string): Promise<ProfileData> {
   if (isCryptoSymbol(symbol)) {
     const [coin, y] = await Promise.all([coinProfile(symbol).catch(() => null), yahooQuote(symbol).catch(() => null)]);
     const name = coin?.name ?? (y?.name ? cryptoName(y.name) : null);
-    return { name, logo_url: coin?.logo ?? null };
+    return { name, logo_url: coin?.logo ?? null, shares_out: null };
   }
   if (!isUsSymbol(symbol)) {
     const y = await yahooQuote(symbol);
-    return { name: y?.name ?? null, logo_url: null };
+    return { name: y?.name ?? null, logo_url: null, shares_out: null };
   }
   const p = await finnhub("/stock/profile2", { symbol });
-  return { name: p?.name || null, logo_url: p?.logo || null };
+  // shareOutstanding kommt in Millionen
+  const shares = Number(p?.shareOutstanding);
+  return { name: p?.name || null, logo_url: p?.logo || null, shares_out: Number.isFinite(shares) && shares > 0 ? Math.round(shares * 1e6) : null };
+}
+
+/** Yahoo drosselt Stöße, darum höchstens so viele Abrufe gleichzeitig (Marktkarte, rund 170 Symbole). */
+const DAY_BLOCK = 20;
+
+/** Kurs und Vortagesschluss aus Yahoos Chart-Metadaten; Symbole ohne Antwort fehlen im Ergebnis. */
+export async function dayChanges(symbols: string[]): Promise<DayChange[]> {
+  const out: DayChange[] = [];
+  for (let i = 0; i < symbols.length; i += DAY_BLOCK) {
+    const rows = await Promise.all(symbols.slice(i, i + DAY_BLOCK).map(async (symbol) => {
+      try {
+        const y = await yahooQuote(symbol);
+        if (!y || !(y.prev_close > 0) || !y.quote_time) return null;
+        return { symbol, price: y.price, prev_close: y.prev_close, time: y.quote_time };
+      } catch (e) {
+        console.error("dayChange", symbol, e);
+        return null;
+      }
+    }));
+    out.push(...rows.filter((r): r is DayChange => r !== null));
+  }
+  return out;
 }

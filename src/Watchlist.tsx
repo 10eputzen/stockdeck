@@ -32,6 +32,9 @@ import { isPaletteKey } from "./lib/palette";
 const Detail = lazy(() =>
   import("./Detail").then((m) => ({ default: m.Detail })),
 );
+const MarketPage = lazy(() =>
+  import("./market/MarketPage").then((m) => ({ default: m.MarketPage })),
+);
 const PortfolioPage = lazy(() =>
   import("./Portfolio").then((m) => ({ default: m.PortfolioPage })),
 );
@@ -225,7 +228,7 @@ export function Watchlist({
     editMode,
   });
   const page: Route =
-    narrow || route === "portfolio" || route === "konto" ? route : "liste";
+    narrow || route === "markt" || route === "portfolio" || route === "konto" ? route : "liste";
   const dialogs = (
     <WatchDialogs
       toast={toast}
@@ -253,7 +256,7 @@ export function Watchlist({
       {!narrow && !loc.symbol && <DeskTabs route={page} go={go} onPalette={openPalette} />}
       <PageView
         id={loc.symbol ? `s/${loc.symbol}` : page === "suche" ? "liste" : page}
-        order={loc.symbol ? 3 : page === "portfolio" ? 1 : page === "konto" ? 2 : 0}
+        order={loc.symbol ? 4 : page === "markt" ? 1 : page === "portfolio" ? 2 : page === "konto" ? 3 : 0}
       >{body}</PageView>
       {dialogs}
       {palette > 0 && (
@@ -299,6 +302,13 @@ export function Watchlist({
           />
         </Suspense>
       </>
+    );
+
+  if (page === "markt")
+    return frame(
+      <Suspense fallback={<div className="detail-loading sk" aria-hidden="true" />}>
+        <MarketPage narrow={narrow} onOpen={open} />
+      </Suspense>,
     );
 
   if (page === "portfolio")

@@ -18,7 +18,7 @@
 /* Handy: Linie oben an der Leiste, Symbol hebt sich leicht */
 @media (max-width: 767px) {
   .bottomnav { overflow-x: clip; }
-  .bottomnav .navind { top: -1px; left: 0; width: calc(100% / 3); transform: translateX(calc(var(--i, 0) * 100%)); }
+  .bottomnav .navind { top: -1px; left: 0; width: calc(100% / 4); transform: translateX(calc(var(--i, 0) * 100%)); }
   .bottomnav button { transition: color .25s; }
   .bottomnav svg { transition: transform 300ms cubic-bezier(.34, 1.56, .64, 1); }
   .bottomnav button.active svg { transform: translateY(-2px); }

@@ -9,7 +9,7 @@ export type { Quote, SearchResult } from "./providers/index.ts";
 const CACHE_SECONDS = 60;
 export const MAX_SYMBOLS = 50;
 
-export type Profile = { symbol: string; name: string | null; logo_url: string | null; fetched_at: string };
+export type Profile = { symbol: string; name: string | null; logo_url: string | null; shares_out?: number | null; fetched_at: string };
 
 const PROFILE_DAYS = 30;
 

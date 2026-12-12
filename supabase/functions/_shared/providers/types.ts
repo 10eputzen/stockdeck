@@ -27,8 +27,14 @@ export type Quote = {
 
 export type SearchResult = { symbol: string; name: string };
 
-/** Name und Logo-Adresse (http/https); das Logo spiegelt stockdeck in den eigenen Speicher. */
-export type ProfileData = { name: string | null; logo_url: string | null };
+/**
+ * Name und Logo-Adresse (http/https); das Logo spiegelt stockdeck in den eigenen Speicher.
+ * `shares_out`: ausstehende Aktien (absolute Zahl) für die Marktkarte, `null` wenn unbekannt.
+ */
+export type ProfileData = { name: string | null; logo_url: string | null; shares_out: number | null };
+
+/** Kurs und Vortagesschluss für die Marktkarte; `time` ist der Zeitpunkt des Kurses (ISO). */
+export type DayChange = { symbol: string; price: number; prev_close: number; time: string };
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number };
 export type Chart = {
@@ -130,4 +136,6 @@ export interface MarketProvider {
   signals(symbol: string): Promise<SignalData>;
   /** Bis zu 10 ISINs auf Kurssymbole abbilden */
   isins(isins: string[]): Promise<IsinResult>;
+  /** Kurs und Vortagesschluss vieler US-Symbole auf einmal (Marktkarte); Anbieter ohne Daten liefern `[]` */
+  dayChanges(symbols: string[]): Promise<DayChange[]>;
 }

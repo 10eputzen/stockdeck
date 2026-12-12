@@ -11,6 +11,11 @@ const ICONS: Record<Route, ReactNode> = {
       <path d="m16 16 4.5 4.5" />
     </>
   ),
+  markt: (
+    <>
+      <path d="M4 4h9v9H4zM15 4h5v5h-5zM15 11h5v9h-5zM4 15h9v5H4z" />
+    </>
+  ),
   portfolio: (
     <>
       <path d="M12 3.5v8.5h8.5" />
@@ -26,6 +31,7 @@ const ICONS: Record<Route, ReactNode> = {
 };
 const TABS: { route: Route; label: string }[] = [
   { route: "liste", label: t("watchlist.tabWatchlist") },
+  { route: "markt", label: t("watchlist.tabMarket") },
   { route: "portfolio", label: t("watchlist.tabPortfolio") },
   { route: "konto", label: t("watchlist.tabAccount") },
 ];
@@ -53,7 +59,7 @@ export function DeskTabs({ route, go, onPalette }: { route: Route; go: (r: Route
   return (
     <nav className="desktabs" aria-label={t("watchlist.sectionsNav")} ref={nav}>
       <span className="navind" ref={bar} aria-hidden="true" />
-      {(["liste", "portfolio", "konto"] as const).map((r) => (
+      {(["liste", "markt", "portfolio", "konto"] as const).map((r) => (
         <button
           key={r}
           className={route === r ? "active" : ""}
@@ -62,7 +68,9 @@ export function DeskTabs({ route, go, onPalette }: { route: Route; go: (r: Route
         >
           {r === "liste"
             ? t("watchlist.tabWatchlist")
-            : r === "portfolio"
+            : r === "markt"
+              ? t("watchlist.tabMarket")
+              : r === "portfolio"
               ? t("watchlist.tabPortfolio")
               : t("watchlist.tabAccountAlerts")}
         </button>
