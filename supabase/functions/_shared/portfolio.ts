@@ -22,6 +22,31 @@ export async function getFx(): Promise<{ date: string; rates: FxRates }> {
   return fxCache;
 }
 
+const seriesCache = new Map<string, { until: number; rates: Record<string, Record<string, number>> }>();
+const CCY_RE = /^[A-Z]{3}$/;
+
+/**
+ * EZB-Tageskurse als Zeitreihe ab `from` (YYYY-MM-DD) für die Steuerrechnung: { "2026-01-02": { USD: 1.03 } }.
+ * Ein Abruf je Währungsliste, 12 h gemerkt.
+ */
+export async function getFxSeries(from: string, currencies: string[]): Promise<Record<string, Record<string, number>>> {
+  const ccys = [...new Set(currencies.map((c) => String(c).toUpperCase()))].filter((c) => CCY_RE.test(c) && c !== "EUR").sort().slice(0, 20);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || ccys.length === 0) return {};
+  const start = from < "1999-01-04" ? "1999-01-04" : from;
+  const key = `${start}|${ccys.join(",")}`;
+  const hit = seriesCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.rates;
+  const to = new Date().toISOString().slice(0, 10);
+  const res = await fetch(`https://api.frankfurter.dev/v1/${start}..${to}?from=EUR&to=${ccys.join(",")}`);
+  if (!res.ok) throw new Error(`frankfurter ${res.status}`);
+  const rates = ((await res.json()).rates ?? {}) as Record<string, Record<string, number>>;
+  // Höchstens 20 Einträge merken: abgelaufene zuerst, sonst der älteste
+  for (const [k, v] of seriesCache) if (v.until <= Date.now()) seriesCache.delete(k);
+  while (seriesCache.size >= 20) seriesCache.delete(seriesCache.keys().next().value!);
+  seriesCache.set(key, { until: Date.now() + 12 * 3600_000, rates });
+  return rates;
+}
+
 /** Zeitzone für den Tagesbeginn von „Heute“ */
 const DAY_TZ = "Europe/Berlin";
 

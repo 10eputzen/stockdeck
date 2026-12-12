@@ -24,6 +24,7 @@ import {
 import { AnalysisCard } from './portfolio/AnalysisCard'
 import { HistoryCard } from './portfolio/HistoryCard'
 import { ActivityTab } from './portfolio/ActivityTab'
+import { TaxTab } from './portfolio/TaxTab'
 import { ArchivedDepots } from './portfolio/ArchivedDepots'
 import { PfMenu, PosHead, PosRow, TotalsCard, type Mode } from './portfolio/Rows'
 import { pfDir as dirOf } from './portfolio/format'
@@ -143,6 +144,8 @@ export function PortfolioPage({
   }
   const { view: pfView, params, setView, setParams } = usePortfolioView()
   const activityView = pfView === 'activity'
+  const taxView = pfView === 'tax'
+  const listView = activityView || taxView
   const { confirm, prompt } = useDialogs()
   const [dialog, setDialog] = useState<null | 'tx' | 'csv'>(null)
   const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
@@ -210,10 +213,10 @@ export function PortfolioPage({
   const activeDepots = data?.portfolios.filter((p) => !p.archived) ?? []
   const archivedDepots = data?.portfolios.filter((p) => p.archived) ?? []
   const viewSwitch = (
-    <div className={`seg pf-view ${narrow ? 'wide' : ''} ${activityView ? 'solo' : ''}`} role="group" aria-label={t('portfolio.activity.viewAria')}>
-      {(['positions', 'activity'] as PfView[]).map((v) => (
+    <div className={`seg pf-view ${narrow ? 'wide' : ''} ${listView ? 'solo' : ''}`} role="group" aria-label={t('portfolio.activity.viewAria')}>
+      {(['positions', 'activity', 'tax'] as PfView[]).map((v) => (
         <button key={v} className={pfView === v ? 'on' : ''} aria-pressed={pfView === v} onClick={() => pfView !== v && setView(v)}>
-          {t(v === 'positions' ? 'portfolio.activity.tabPositions' : 'portfolio.activity.tabActivity')}
+          {t(v === 'positions' ? 'portfolio.activity.tabPositions' : v === 'activity' ? 'portfolio.activity.tabActivity' : 'portfolio.tax.tab')}
         </button>
       ))}
     </div>
@@ -225,7 +228,7 @@ export function PortfolioPage({
       <div className="listhead">
         <h1>{t('portfolio.title')}</h1>
         {!narrow && viewSwitch}
-        {!activityView && (
+        {!listView && (
           <div className="seg" role="group" aria-label={t('portfolio.changeModeAria')}>
             <button className={mode === 'day' ? 'on' : ''} aria-pressed={mode === 'day'} onClick={() => pick('day')}>
               {t('portfolio.today')}
@@ -241,7 +244,7 @@ export function PortfolioPage({
               <span><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 4v5h-5" /></svg></span>
             </button>
           )}
-          {!activityView && (
+          {!listView && (
             <button className="ghost" onClick={() => setDialog('tx')} disabled={loading}>
               {narrow ? t('portfolio.addTxShort') : t('portfolio.addTx')}
             </button>
@@ -267,7 +270,8 @@ export function PortfolioPage({
       {activityView && (
         <ActivityTab data={data ?? undefined} params={params} setParams={setParams} narrow={narrow} onSaved={done} onImport={() => setDialog('csv')} />
       )}
-      {!activityView && (
+      {taxView && <TaxTab userId={userId} data={data ?? undefined} params={params} setParams={setParams} narrow={narrow} onToast={onToast} />}
+      {!listView && (
         <>
       <TotalsCard t={view?.totals} />
       {extUsed && <p className="muted small pf-exthint">{t('portfolio.extPrices')}</p>}

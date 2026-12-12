@@ -1,10 +1,12 @@
 // MCP-Werkzeuge fürs Portfolio: Übersicht, Transaktionen lesen und gebündelt anlegen.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { SYMBOL_RE } from "../_shared/finnhub.ts";
-import { getFx, ISIN_RE, portfolioOverview, resolveIsins, TX_COLS } from "../_shared/portfolio.ts";
+import { getFx, getFxSeries, ISIN_RE, portfolioOverview, resolveIsins, TX_COLS } from "../_shared/portfolio.ts";
 import { fetchAllRows } from "../_shared/pagedRows.ts";
 import type { Tx } from "../_shared/positions.ts";
 import { buildTrades, LIST_TRADES_TOOL } from "./trades.ts";
+import { buildTaxReport, TAX_REPORT_TOOL } from "./taxReport.ts";
+import { fxNeeds, type AssetClass } from "../_shared/fifo.ts";
 
 export class PortfolioError extends Error {}
 
@@ -38,6 +40,7 @@ export const PORTFOLIO_TOOLS = [
     annotations: { title: "Transaktionen", readOnlyHint: true },
   },
   LIST_TRADES_TOOL,
+  TAX_REPORT_TOOL,
   {
     name: "add_transactions",
     description:
@@ -138,6 +141,29 @@ export async function callPortfolioTool(
         new Map(pfs.data.map((p) => [p.id as string, p.name as string])),
         fx.rates,
         { year, type: args.type === "all" ? "all" : "sell", limit: num(args.limit, 100) },
+      );
+    }
+    case "tax_report": {
+      const year = Math.floor(num(args.year));
+      if (!(year >= 1990 && year <= 2100)) throw new PortfolioError("year muss ein Kalenderjahr sein.");
+      const pfId = args.portfolio ? (await findPortfolio(db, userId, args.portfolio, false)).id : undefined;
+      const [txRows, pfs, cls, fx] = await Promise.all([
+        fetchAllRows((from, to) => db.from("transactions").select(TX_COLS).eq("user_id", userId).order("date").order("created_at").order("id").range(from, to)),
+        db.from("portfolios").select("id, name").eq("user_id", userId),
+        db.from("asset_classes").select("symbol, asset_class").eq("user_id", userId),
+        getFx(),
+      ]);
+      if (pfs.error) throw pfs.error;
+      const txs = txRows as Tx[];
+      const need = fxNeeds(txs);
+      const series = need.from ? await getFxSeries(need.from, need.currencies) : {};
+      return buildTaxReport(
+        txs,
+        new Map(pfs.data.map((p) => [p.id as string, p.name as string])),
+        series,
+        fx.rates,
+        Object.fromEntries((cls.data ?? []).map((c) => [c.symbol as string, c.asset_class as AssetClass])),
+        { year, portfolioId: pfId, detail: args.detail === "sales" ? "sales" : "summary" },
       );
     }
     case "add_transactions": {

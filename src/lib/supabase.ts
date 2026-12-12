@@ -258,6 +258,10 @@ export const TX_COLS =
 /** EZB-Tageskurse (Einheiten je 1 EUR). */
 export const fetchFx = () => market<{ date: string; rates: Record<string, number> }>({ action: 'fx' })
 
+/** EZB-Tageskurse als Zeitreihe ab `from` für die Steuerrechnung ({ "2026-01-02": { USD: 1.03 } }). */
+export const fetchFxSeries = (from: string, currencies: string[]) =>
+  market<{ rates: Record<string, Record<string, number>> }>({ action: 'fx_series', from, currencies }).then((d) => d.rates)
+
 /** ISINs → Kurssymbole (OpenFIGI/Yahoo, serverseitig gemerkt). */
 export const resolveIsins = (isins: string[]) =>
   market<{ results: { isin: string; symbol: string | null; name: string | null }[] }>({ action: 'resolve', isins }).then(

@@ -20,6 +20,7 @@ The UI is available in English and German (browser language by default, switchab
 - Detail view per stock: chart, key metrics, news, analyst consensus, price target, insider trades, earnings, short interest, technicals, and your own notes
 - Portfolios with transactions, CSV import (Parqet export or a simple format), valuation in EUR
 - Activity history with realized gains per sale
+- Tax report: realized gains and losses per year, portfolio and asset class (FIFO), CSV and PDF export
 - Local bank connectors (Trade Republic first) that upload your own transactions into your instance, personal use only
 - Web push alerts: price above/below, daily move, take-profit and stop rules
 - Shared watchlists: invite people by email, everyone can edit
