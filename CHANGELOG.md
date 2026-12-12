@@ -4,9 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.5.0] – 2026-12-13
+
 ### Added
 
 - Tax report: realized gains and losses per year, portfolio and asset class computed with FIFO lots, each leg at the ECB rate of its trade date; dividends, withheld taxes, flags for bookings that need checking; CSV export and a print layout for a PDF for the tax adviser; own asset class per symbol; MCP tool `tax_report`. Needs the migration `20261212170000_asset_classes` and the updated `market` and `mcp` functions.
+- Tax report details: each sale lists the sale and its purchase lots with price per share, fees and amount; the PDF shows prices per share as well.
+
+### Fixed
+
+- Tax report: a reverse split with a new ISIN in the same portfolio keeps purchase date and cost; tiny rounding remainders from imports no longer count as missing purchases.
 
 ## [1.4.0] – 2026-12-10
 
