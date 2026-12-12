@@ -1,3 +1,4 @@
+import type { CostMethods } from '../lib/supabase'
 import {
   AreaSeries,
   ColorType,
@@ -40,14 +41,16 @@ export function HistoryCard({
   txs,
   fx,
   quotes,
+  methods,
 }: {
   userId: string
   txs?: Transaction[]
   fx?: FxRates
   quotes?: Record<string, Quote>
+  methods?: CostMethods
 }) {
   const { t } = useTranslation()
-  const { points, first, loading, failed, empty } = useHistory(userId, txs, fx, quotes)
+  const { points, first, loading, failed, empty } = useHistory(userId, txs, fx, quotes, methods)
   const [range, setRange] = useState<HistRange>(savedRange)
   const [hover, setHover] = useState<HistPoint | null>(null)
   const box = useRef<HTMLDivElement>(null)

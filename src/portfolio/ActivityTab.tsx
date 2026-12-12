@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { activity, eventAmount, summarize, type TxEvent } from '../../supabase/functions/_shared/positions.ts'
+import { activity, costMethodsOf, eventAmount, summarize, type TxEvent } from '../../supabase/functions/_shared/positions.ts'
 import { eur, eurSigned, isoDate, pct, price } from '../lib/format'
 import type { PfParams } from '../lib/nav'
 import type { Portfolio, Profile, Transaction } from '../lib/supabase'
@@ -37,7 +37,7 @@ export function ActivityTab({
   const { t } = useTranslation()
   const [dialog, setDialog] = useState<null | 'new' | Transaction>(null)
   const [shown, setShown] = useState({ key: '', n: PAGE })
-  const act = useMemo(() => (data ? activity(data.txs, data.fx) : null), [data])
+  const act = useMemo(() => (data ? activity(data.txs, data.fx, costMethodsOf(data.portfolios)) : null), [data])
   const names = useMemo(() => {
     const m = new Map<string, string>()
     for (const tx of data?.txs ?? []) if (tx.name) m.set(tx.symbol, tx.name)

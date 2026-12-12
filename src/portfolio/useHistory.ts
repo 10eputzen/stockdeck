@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { readCache, writeCache } from '../lib/cache'
-import { fetchChart, type FxRates, type Quote, type Transaction } from '../lib/supabase'
+import { fetchChart, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
 import { buildHistory, mergeCloses, neededRanges, tradingDays, type Closes, type HistPoint, type Split } from './history'
 
 /** Kursdaten je Symbol: Datum und Kurs als Spalten (kompakt), Kurswährung und Splits laut Yahoo. */
@@ -40,7 +40,7 @@ async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[]): Prom
  * Depotverlauf: lädt historische Kurse aller jemals gehaltenen Werte (pro Tag einmal, aus dem Cache sofort)
  * und rechnet daraus Wert und Einstand je Handelstag. Der letzte Punkt nutzt die Live-Kurse.
  */
-export function useHistory(userId: string, txs: Transaction[] | undefined, fx: FxRates | undefined, quotes: Record<string, Quote> | undefined) {
+export function useHistory(userId: string, txs: Transaction[] | undefined, fx: FxRates | undefined, quotes: Record<string, Quote> | undefined, methods?: CostMethods) {
   const key = `pfhist2:${userId}`
   const [series, setSeries] = useState<Record<string, Series> | null>(() => readCache<Stored>(key)?.series ?? null)
   const [loading, setLoading] = useState(false)
@@ -87,8 +87,8 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
     const live = Object.fromEntries(Object.entries(quotes ?? {}).map(([s, q]) => [s, { price: q.price, currency: q.currency }]))
     // Währung: aktueller Kurs, sonst Kursdaten (auch für verkaufte Werte), sonst die der Transaktion
     const cur = (symbol: string, fallback: string) => quotes?.[symbol]?.currency ?? series[symbol]?.cur ?? fallback
-    return buildHistory(txs, closes, fx, cur, tradingDays(closes, first, today()), live, splits)
-  }, [series, first, fx, txs, quotes])
+    return buildHistory(txs, closes, fx, cur, tradingDays(closes, first, today()), live, splits, methods)
+  }, [series, first, fx, txs, quotes, methods])
 
   return { points, first, loading: loading && !points?.length, failed, empty: txs != null && !first }
 }

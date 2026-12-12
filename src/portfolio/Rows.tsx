@@ -2,12 +2,12 @@ import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { eur, eurSigned, pct, price } from '../lib/format'
-import type { Position, Totals } from '../lib/supabase'
+import type { CostMethod, Position, Totals } from '../lib/supabase'
 import { Logo } from '../ui/Logo'
 import { Sk } from '../ui/Skeleton'
 import { pfDir as dirOf, qty, share } from './format'
 
-export function PfMenu({ onRename, onExport, onDelete, onArchive }: { onRename: () => void; onExport: () => void; onDelete: () => void; /** nur für Depots ohne offene Positionen */ onArchive?: () => void }) {
+export function PfMenu({ onRename, onExport, onDelete, onArchive, costMethod, onCostMethod }: { onRename: () => void; onExport: () => void; onDelete: () => void; /** nur für Depots ohne offene Positionen */ onArchive?: () => void; costMethod: CostMethod; onCostMethod: () => void }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
@@ -22,6 +22,9 @@ export function PfMenu({ onRename, onExport, onDelete, onArchive }: { onRename: 
           </button>
           <button role="menuitem" onClick={() => (setOpen(false), onExport())}>
             {t('portfolio.exportCsv')}
+          </button>
+          <button role="menuitem" onClick={() => (setOpen(false), onCostMethod())}>
+            {costMethod === 'fifo' ? t('portfolio.costMethodToAverage') : t('portfolio.costMethodToFifo')}
           </button>
           {onArchive && (
             <button role="menuitem" onClick={() => (setOpen(false), onArchive())}>

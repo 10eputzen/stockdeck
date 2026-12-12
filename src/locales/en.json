@@ -423,6 +423,11 @@
     "restoreDepot": "Restore",
     "depotArchived": "Portfolio “{{name}}” archived. Its transactions stay in Activity.",
     "depotRestored": "Portfolio “{{name}}” restored.",
+    "costMethodError": "Could not change the cost method.",
+    "costMethodToFifo": "Switch to FIFO",
+    "costMethodToAverage": "Switch to average cost",
+    "costMethodSetFifo": "“{{name}}” now uses FIFO.",
+    "costMethodSetAverage": "“{{name}}” now uses average cost.",
     "archiveError": "Could not change the portfolio.",
     "tax": {
       "tab": "Tax report",

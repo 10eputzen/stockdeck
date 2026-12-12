@@ -3,6 +3,7 @@
 // Jede Seite eines Geschäfts wird zum EZB-Kurs ihres eigenen Handelstags umgerechnet.
 
 import { isCryptoSymbol } from "./cryptoPairs.ts";
+import { type Lot, takeLots } from "./lots.ts";
 import { RANK, type Tx } from "./positions.ts";
 
 export type AssetClass = "stock" | "fund" | "derivative" | "crypto" | "other";
@@ -94,8 +95,6 @@ export type TaxYearSummary = {
 
 export type TaxResult = { sales: Realization[]; dividends: DividendRow[]; fees: FeeRow[] };
 
-type Lot = { date: string; quantity: number; cost_eur: number; transfer_cost: boolean };
-
 const EPS = 1e-6;
 const DAY = 86400000;
 const dayNum = (d: string) => Date.parse(d.slice(0, 10) + "T00:00:00Z");
@@ -179,26 +178,7 @@ export function realize(txs: Tx[], ctx: TaxContext): TaxResult {
     if (!l) lots.set(key, (l = []));
     return l;
   };
-  /** Posten nach FIFO entnehmen; liefert die entnommenen Teile und den ungedeckten Rest. */
-  const take = (list: Lot[], qty: number) => {
-    const out: Lot[] = [];
-    let rest = qty;
-    while (rest > EPS && list.length) {
-      const lot = list[0];
-      if (lot.quantity <= rest + EPS) {
-        out.push(lot);
-        rest -= lot.quantity;
-        list.shift();
-      } else {
-        const share = rest / lot.quantity;
-        out.push({ ...lot, quantity: rest, cost_eur: lot.cost_eur * share });
-        lot.cost_eur -= lot.cost_eur * share;
-        lot.quantity -= rest;
-        rest = 0;
-      }
-    }
-    return { out, rest: Math.max(0, rest) };
-  };
+  const take = takeLots;
   const moveTransfer = (o: Tx, i: Tx) => {
     const moved = take(book(o.portfolio_id, o.symbol), o.quantity);
     const target = book(i.portfolio_id, i.symbol);

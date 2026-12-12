@@ -227,10 +227,10 @@ export type Metrics = {
 export const fetchMetrics = (symbol: string) =>
   market<{ metrics: Metrics }>({ action: 'metrics', symbol }).then((d) => d.metrics)
 
-import type { TxType } from '../../supabase/functions/_shared/positions.ts'
-export type { Tx, TxType, FxRates, Holding, Position, Totals } from '../../supabase/functions/_shared/positions.ts'
+import type { CostMethod, TxType } from '../../supabase/functions/_shared/positions.ts'
+export type { CostMethod, CostMethods, Tx, TxType, FxRates, Holding, Position, Totals } from '../../supabase/functions/_shared/positions.ts'
 
-export type Portfolio = { id: string; name: string; currency: string; position: number; collapsed: boolean; archived: boolean }
+export type Portfolio = { id: string; name: string; currency: string; position: number; collapsed: boolean; archived: boolean; cost_method: CostMethod }
 
 export type Transaction = {
   id: string

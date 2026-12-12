@@ -1,6 +1,6 @@
 // Depotverlauf: Wert und Einstand je Tag aus Transaktionen und historischen Schlusskursen.
 // Reine Rechnung ohne Netz, damit sie testbar bleibt; das Laden steckt in useHistory.ts.
-import { holdings, toEur, type FxRates, type Tx } from '../../supabase/functions/_shared/positions.ts'
+import { holdings, toEur, type CostMethods, type FxRates, type Tx } from '../../supabase/functions/_shared/positions.ts'
 
 /** Schlusskurse eines Symbols, aufsteigend nach Datum (YYYY-MM-DD). */
 export type Closes = { date: string; close: number }[]
@@ -39,7 +39,7 @@ function splitFactor(splits: Split[], date: string) {
 }
 
 /**
- * Wert (Menge × Schlusskurs, in EUR zum heutigen EZB-Kurs) und Einstand (Durchschnittskosten in EUR)
+ * Wert (Menge × Schlusskurs, in EUR zum heutigen EZB-Kurs) und Einstand (in EUR, je Depot Durchschnittskosten oder FIFO)
  * für jeden Tag in `dates`. Fehlt für einen Tag noch ein Kurs, zählt die Position mit ihrem Einstand,
  * damit die Kurve nicht auf null fällt. `live` ersetzt am letzten Tag den Schlusskurs durch den aktuellen Kurs,
  * so endet die Kurve beim selben Wert wie die Übersicht.
@@ -52,6 +52,7 @@ export function buildHistory(
   dates: string[],
   live?: Record<string, { price: number; currency?: string | null } | undefined>,
   chartSplits: Record<string, Split[] | undefined> = {},
+  methods?: CostMethods,
 ): HistPoint[] {
   if (!txs.length || !dates.length) return []
   const sorted = [...txs].sort((a, b) => a.date.localeCompare(b.date))
@@ -76,7 +77,7 @@ export function buildHistory(
     if (n === 0) continue
     let value = 0
     let invested = 0
-    for (const h of holdings(sorted.slice(0, n), fx)) {
+    for (const h of holdings(sorted.slice(0, n), fx, undefined, methods)) {
       if (h.quantity < EPS || !Number.isFinite(h.cost)) continue
       let v: number
       if (live && date === last) {
