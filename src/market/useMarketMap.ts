@@ -18,7 +18,7 @@ export function useMarketMap() {
       const map = await fetchMarketMap()
       if (!alive.current) return
       // Same snapshot: keep the old object, so nothing re-renders or moves
-      setData((old) => (old && map && old.as_of === map.as_of && old.session === map.session ? old : map))
+      setData((old) => (old && map && old.as_of === map.as_of && old.session === map.session && old.partial === map.partial && old.items.length === map.items.length ? old : map))
       setState('ok')
     } catch {
       if (alive.current) setState((s) => (s === 'ok' ? s : 'error'))
@@ -38,6 +38,14 @@ export function useMarketMap() {
       window.clearInterval(id)
     }
   }, [load])
+
+  // While the server is still filling company profiles (cold start), ask again shortly
+  const partial = data?.partial === true
+  useEffect(() => {
+    if (!partial || refreshing) return
+    const id = window.setTimeout(load, 8_000)
+    return () => window.clearTimeout(id)
+  }, [partial, refreshing, load])
 
   return { data, state, refreshing, reload: load }
 }

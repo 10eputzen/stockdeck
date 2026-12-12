@@ -78,6 +78,8 @@ function MapTile({ tile: i, onOpen }: { tile: Tile; onOpen: (symbol: string) => 
   };
   // Content by size: ticker and change; from 72 x 56 also logo; from 90 x 64 / 140 x 90 larger type and price
   const text = i.w >= 48 && i.h >= 32;
+  // Smaller tiles still show the ticker when it fits (11 px monospace, about 7 px per letter)
+  const tickerOnly = !text && i.w >= i.symbol.length * 7 + 6 && i.h >= 16;
   const logo = i.w >= 72 && i.h >= 56;
   const step = i.w >= 140 && i.h >= 90 ? "l" : i.w >= 90 && i.h >= 64 ? "m" : "s";
   const label = t("market.tile", {
@@ -89,6 +91,7 @@ function MapTile({ tile: i, onOpen }: { tile: Tile; onOpen: (symbol: string) => 
   });
   return (
     <button className={`mm-tile ${dir} s-${step}`} style={style} onClick={() => onOpen(i.symbol)} title={label} aria-label={label}>
+      {tickerOnly && <span className="mm-sym">{i.symbol}</span>}
       {text && (
         <>
           <span className="mm-head">

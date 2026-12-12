@@ -49,7 +49,7 @@ export async function getMarketMap(admin: SupabaseClient): Promise<MarketMap | n
     const symbols = UNIVERSE.map((u) => u.symbol).filter((s) => profiles.get(s)?.shares_out);
     const changes = await provider().dayChanges(symbols);
     if (changes.length === 0) return old;
-    const map = buildMarketMap(UNIVERSE, profiles, changes, usSessionOpen() ? "open" : "closed");
+    const map = { ...buildMarketMap(UNIVERSE, profiles, changes, usSessionOpen() ? "open" : "closed"), ...(complete ? {} : { partial: true }) };
     // Cold start: while profiles are still missing, let the snapshot go stale after 20 s, so the next
     // request adds the next block instead of waiting 5 minutes (a full fill takes about 4 requests)
     const now = Date.now();
