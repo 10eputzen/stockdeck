@@ -7,7 +7,7 @@ import type { PfParams } from '../lib/nav'
 import type { Portfolio, Profile, Transaction } from '../lib/supabase'
 import { Logo } from '../ui/Logo'
 import { Sk } from '../ui/Skeleton'
-import { pfDir as dirOf, qtyExact } from './format'
+import { perShare, pfDir as dirOf, qtyExact } from './format'
 import { dividendsCsv, download, salesCsv, type TaxCsvLabels } from './taxExport'
 import { TaxPrint } from './TaxPrint'
 import { CLASS_ORDER, classesOf, defaultYear, FLAGS, foreignDepots, taxScope, taxYearList } from './taxView'
@@ -300,11 +300,20 @@ function DepotBlock({
                   )}
                   {isOpen && (
                     <div className="tax-detail">
+                      <p className="small">
+                        {t('portfolio.tax.soldAt', {
+                          date: isoDate(s.sale_date),
+                          qty: qtyExact.format(s.quantity),
+                          price: perShare.format(s.quantity > 0 ? s.proceeds_eur / s.quantity : 0),
+                          proceeds: eur.format(s.proceeds_eur),
+                        })}
+                      </p>
                       <table className="tax-table">
                         <thead>
                           <tr>
                             <th>{t('portfolio.tax.lotBought')}</th>
                             <th className="num">{t('portfolio.colShares')}</th>
+                            <th className="num">{t('portfolio.tax.colPerShare')}</th>
                             <th className="num">{t('portfolio.tax.colCost')}</th>
                           </tr>
                         </thead>
@@ -316,6 +325,7 @@ function DepotBlock({
                                 {l.tax_free && <span className="muted small"> · {t('portfolio.tax.taxFree')}</span>}
                               </td>
                               <td className="num">{qtyExact.format(l.quantity)}</td>
+                              <td className="num">{l.quantity > 0 ? perShare.format(l.cost_eur / l.quantity) : '–'}</td>
                               <td className="num">{eur.format(l.cost_eur)}</td>
                             </tr>
                           ))}

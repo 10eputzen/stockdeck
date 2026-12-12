@@ -502,7 +502,10 @@
       "pdfSales": "Sales",
       "pdfFootnote": "* Booking with a note (missing buys, exchange rate, transfer or guessed asset class). Created with stockdeck.",
       "colCostShort": "Cost",
-      "flag_unsupported_short": "Derivative without an opening booking (e.g. short CFD): result not reliable, check the broker statement."
+      "flag_unsupported_short": "Derivative without an opening booking (e.g. short CFD): result not reliable, check the broker statement.",
+      "colPerShare": "Cost per share",
+      "perShareShort": "share",
+      "soldAt": "Sold on {{date}}: {{qty}} shares, proceeds after fees {{proceeds}} ({{price}} per share)."
     }
   },
   "detail": {

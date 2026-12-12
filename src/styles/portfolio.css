@@ -275,6 +275,7 @@ button.pf-legend-row:hover { background: var(--hover); }
   body * { visibility: hidden !important; }
   .tax-print, .tax-print * { visibility: visible !important; }
   .tax-print { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; background: #fff; font: 10pt/1.35 system-ui, sans-serif; }
+  .tax-print .tp-sub { font-size: 7pt; color: #555; }
   .tax-print h1 { font-size: 18pt; margin: 0 0 6pt; color: #000 !important; text-transform: none !important; letter-spacing: 0 !important; }
   .tax-print h2 { font-size: 13pt; margin: 14pt 0 6pt; }
   .tax-print h3 { font-size: 11pt; margin: 10pt 0 4pt; }
