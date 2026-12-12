@@ -3,7 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { SYMBOL_RE } from "../_shared/finnhub.ts";
 import { getFx, getFxSeries, ISIN_RE, portfolioOverview, resolveIsins, TX_COLS } from "../_shared/portfolio.ts";
 import { fetchAllRows } from "../_shared/pagedRows.ts";
-import type { Tx } from "../_shared/positions.ts";
+import { costMethodsOf, type Tx } from "../_shared/positions.ts";
 import { buildTrades, LIST_TRADES_TOOL } from "./trades.ts";
 import { buildTaxReport, TAX_REPORT_TOOL } from "./taxReport.ts";
 import { fxNeeds, type AssetClass } from "../_shared/fifo.ts";
@@ -130,7 +130,7 @@ export async function callPortfolioTool(
       const loadAll = () => fetchAllRows((from, to) => q.order("date").order("created_at").order("id").range(from, to));
       const [txRows, pfs, fx] = await Promise.all([
         loadAll(),
-        db.from("portfolios").select("id, name").eq("user_id", userId),
+        db.from("portfolios").select("id, name, cost_method").eq("user_id", userId),
         getFx(),
       ]);
       if (pfs.error) throw pfs.error;
@@ -141,6 +141,7 @@ export async function callPortfolioTool(
         new Map(pfs.data.map((p) => [p.id as string, p.name as string])),
         fx.rates,
         { year, type: args.type === "all" ? "all" : "sell", limit: num(args.limit, 100) },
+        costMethodsOf(pfs.data),
       );
     }
     case "tax_report": {

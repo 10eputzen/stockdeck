@@ -52,7 +52,7 @@ describe('exportCsv (erfundene Daten)', () => {
   ]
 
   it('lässt sich 1:1 wieder importieren', () => {
-    const r = parseCsv(exportCsv(txs, [{ id: 'p1', name: 'Depot', currency: 'EUR', position: 0, collapsed: false, archived: false }]))
+    const r = parseCsv(exportCsv(txs, [{ id: 'p1', name: 'Depot', currency: 'EUR', position: 0, collapsed: false, archived: false, cost_method: 'average' }]))
     expect(r.format).toBe('einfach')
     expect(r.skipped).toEqual([])
     expect(r.rows.map(({ line: _line, ...tx }) => tx)).toEqual(

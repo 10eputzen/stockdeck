@@ -1,5 +1,7 @@
-// Positionsrechnung mit Durchschnittskosten (wie Parqet). Reines TypeScript ohne Deno- oder
+// Positionsrechnung je Depot mit Durchschnittskosten (Standard) oder FIFO (Depot-Einstellung). Reines TypeScript ohne Deno- oder
 // Browser-APIs: die Edge Functions (MCP) und die App nutzen dieselbe Datei.
+
+import { type Lot, takeLots } from "./lots.ts";
 
 export type TxType = "buy" | "sell" | "dividend" | "fee" | "split" | "transfer_in" | "transfer_out";
 
@@ -52,6 +54,18 @@ export function toEur(amount: number, currency: string, fx: FxRates, rate?: numb
 
 const EPS = 1e-6;
 
+/** Kostenmethode je Depot: Durchschnittskosten (Standard) oder FIFO (älteste Stücke zuerst). */
+export type CostMethod = "average" | "fifo";
+/** Depot-ID → Methode; fehlende Depots rechnen mit Durchschnittskosten. */
+export type CostMethods = Record<string, CostMethod | undefined>;
+
+/** Methoden aus der Depotliste (`cost_method` je Depot). */
+export function costMethodsOf(portfolios: { id: string; cost_method?: string | null }[]): CostMethods {
+  const m: CostMethods = {};
+  for (const p of portfolios) if (p.cost_method === "fifo") m[p.id] = "fifo";
+  return m;
+}
+
 /** Am selben Tag erst Zugänge, dann Abgänge (Importe kommen ohne Uhrzeit). */
 export const RANK: Record<TxType, number> = { buy: 0, transfer_in: 0, split: 1, dividend: 2, fee: 2, sell: 3, transfer_out: 3 };
 
@@ -80,18 +94,20 @@ const daysBetween = (from: string | null, to: string) => (from ? Math.max(0, Mat
  * `today` (YYYY-MM-DD): Käufe von diesem Tag merkt sich die Position in `today_qty`/`today_cost`,
  * damit „Heute“ für sie nur die Bewegung seit dem Kaufkurs zählt. Verkäufe mindern zuerst diese Stücke.
  */
-export function holdings(txs: Tx[], fx: FxRates, today?: string): Holding[] {
-  return replay(txs, fx, today);
+export function holdings(txs: Tx[], fx: FxRates, today?: string, methods?: CostMethods): Holding[] {
+  return replay(txs, fx, today, undefined, methods);
 }
 
 /** Die Rechenschleife hinter `holdings`; `onEvent` bekommt jede Transaktion in Rechenreihenfolge. */
-export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxEvent) => void): Holding[] {
+export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxEvent) => void, methods?: CostMethods): Holding[] {
   const sorted = [...txs].sort((a, b) =>
     a.date !== b.date
       ? a.date.localeCompare(b.date)
       : RANK[a.type] - RANK[b.type] || String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""))
   );
   const map = new Map<string, Holding>();
+  // FIFO-Depots: Kaufposten je Depot und Symbol (bei Durchschnittskosten leer)
+  const lots = new Map<string, Lot[]>();
   for (const t of sorted) {
     const key = `${t.portfolio_id}|${t.symbol}`;
     let h = map.get(key);
@@ -100,6 +116,9 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
       map.set(key, h);
     }
     if (t.name) h.name = t.name;
+    const fifo = methods?.[t.portfolio_id] === "fifo";
+    let book = lots.get(key);
+    if (fifo && !book) lots.set(key, (book = []));
     const eur = (amount: number) => toEur(amount, t.currency, fx, t.fx_rate);
     const total = t.quantity > 0 ? t.quantity * t.price : t.price;
     const ev: TxEvent = { tx: t, realized: null, realized_pct: null, cost_basis: null, held_days: null, closes: false, quantity_after: 0 };
@@ -109,6 +128,7 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
         if (h.quantity < EPS) h.opened = t.date;
         h.quantity += t.quantity;
         h.cost += eur(t.quantity * t.price + t.fees + Math.max(0, t.taxes));
+        book?.push({ date: t.date.slice(0, 10), quantity: t.quantity, cost_eur: eur(t.quantity * t.price + t.fees + Math.max(0, t.taxes)), transfer_cost: t.type === "transfer_in" });
         if (today && t.date.slice(0, 10) === today) {
           h.today_qty = (h.today_qty ?? 0) + t.quantity;
           h.today_cost = (h.today_cost ?? 0) + eur(t.quantity * t.price);
@@ -118,15 +138,18 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
       case "sell": {
         if (h.quantity < EPS) break;
         const part = Math.min(t.quantity, h.quantity);
-        const avg = h.cost / h.quantity;
+        // Einstand der verkauften Stücke: Durchschnitt oder die ältesten Posten (FIFO)
+        const used = book ? takeLots(book, part).out : [];
+        const basis = book ? used.reduce((s, l) => s + l.cost_eur, 0) : (h.cost / h.quantity) * part;
         // Nur der vorhandene Bestand zählt; Erlös, Gebühren und Steuern anteilig
-        const gain = eur((t.quantity * t.price - t.fees - t.taxes) * (part / t.quantity)) - avg * part;
+        const gain = eur((t.quantity * t.price - t.fees - t.taxes) * (part / t.quantity)) - basis;
         h.realized += gain;
         ev.realized = gain;
-        ev.cost_basis = avg * part;
-        ev.realized_pct = avg * part > 0 ? gain / (avg * part) : null;
-        ev.held_days = daysBetween(h.opened, t.date);
-        h.cost -= avg * part;
+        ev.cost_basis = basis;
+        ev.realized_pct = basis > 0 ? gain / basis : null;
+        // FIFO: Haltedauer ab dem ältesten verkauften Posten, sonst ab Öffnung der Position
+        ev.held_days = daysBetween(used.length ? used[0].date : h.opened, t.date);
+        h.cost -= basis;
         h.quantity -= part;
         reduceToday(h, part);
         if (h.quantity < EPS) {
@@ -134,6 +157,7 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
           h.quantity = 0;
           h.cost = 0;
           h.opened = null;
+          if (book) book.length = 0;
         }
         break;
       }
@@ -141,7 +165,7 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
         // Ausbuchung: Einstand anteilig mit hinaus, kein realisierter Gewinn
         if (h.quantity < EPS) break;
         const part = Math.min(t.quantity, h.quantity);
-        h.cost -= (h.cost / h.quantity) * part;
+        h.cost -= book ? takeLots(book, part).out.reduce((s, l) => s + l.cost_eur, 0) : (h.cost / h.quantity) * part;
         ev.held_days = daysBetween(h.opened, t.date);
         h.quantity -= part;
         reduceToday(h, part);
@@ -150,6 +174,7 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
           h.quantity = 0;
           h.cost = 0;
           h.opened = null;
+          if (book) book.length = 0;
         }
         break;
       }
@@ -161,7 +186,10 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
         ev.realized = -eur(total + t.fees + t.taxes);
         break;
       case "split":
-        if (t.quantity > 0) h.quantity *= t.quantity;
+        if (t.quantity > 0) {
+          h.quantity *= t.quantity;
+          if (book) for (const l of book) l.quantity *= t.quantity;
+        }
         break;
     }
     if (onEvent) {
@@ -200,9 +228,9 @@ export type YearSummary = {
 
 /**
  * Alle Buchungen mit ihrer Wirkung (neueste zuerst), geschlossene Positionen und Jahressummen.
- * Rechnet mit denselben Durchschnittskosten wie `holdings`.
+ * Rechnet mit derselben Kostenmethode je Depot wie `holdings`.
  */
-export function activity(txs: Tx[], fx: FxRates): { events: TxEvent[]; closed: ClosedPosition[]; years: YearSummary[] } {
+export function activity(txs: Tx[], fx: FxRates, methods?: CostMethods): { events: TxEvent[]; closed: ClosedPosition[]; years: YearSummary[] } {
   const events: TxEvent[] = [];
   const closed: ClosedPosition[] = [];
   const periods = new Map<string, { opened: string; realized: number; dividends: number }>();
@@ -252,7 +280,7 @@ export function activity(txs: Tx[], fx: FxRates): { events: TxEvent[]; closed: C
       });
       periods.delete(key);
     }
-  });
+  }, methods);
   return {
     events: events.reverse(),
     closed: closed.reverse(),

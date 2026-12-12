@@ -423,6 +423,11 @@
     "restoreDepot": "Wiederherstellen",
     "depotArchived": "Depot „{{name}}“ archiviert. Die Buchungen bleiben in den Aktivitäten.",
     "depotRestored": "Depot „{{name}}“ wiederhergestellt.",
+    "costMethodError": "Die Kostenmethode konnte nicht geändert werden.",
+    "costMethodToFifo": "Auf FIFO umstellen",
+    "costMethodToAverage": "Auf Durchschnittskosten umstellen",
+    "costMethodSetFifo": "„{{name}}“ rechnet jetzt mit FIFO.",
+    "costMethodSetAverage": "„{{name}}“ rechnet jetzt mit Durchschnittskosten.",
     "archiveError": "Das Depot konnte nicht geändert werden.",
     "tax": {
       "tab": "Steuerreport",

@@ -1,7 +1,7 @@
 // Serverseite des Portfolios: EZB-Kurse, ISIN-Auflösung mit Cache, Bewertung für MCP.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { getQuotes } from "./finnhub.ts";
-import { dayKey, dayStartIn, holdings, sum, valuate, type FxRates, type PriceInfo, type Tx } from "./positions.ts";
+import { costMethodsOf, dayKey, dayStartIn, holdings, sum, valuate, type FxRates, type PriceInfo, type Tx } from "./positions.ts";
 import { fetchAllRows } from "./pagedRows.ts";
 import { provider } from "./providers/index.ts";
 
@@ -89,7 +89,7 @@ const TX_COLS = "id, portfolio_id, symbol, isin, name, type, date, quantity, pri
 export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClient, userId: string, filter?: string) {
   const { data: pfs, error } = await db
     .from("portfolios")
-    .select("id, name, currency, position, archived")
+    .select("id, name, currency, position, archived, cost_method")
     .eq("user_id", userId)
     .order("position");
   if (error) throw error;
@@ -100,7 +100,7 @@ export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClien
     db.from("transactions").select(TX_COLS).eq("user_id", userId).in("portfolio_id", chosen.map((p) => p.id)).order("date").order("created_at").order("id").range(from, to)
   );
   const fx = await getFx();
-  const hs = holdings((txs ?? []) as Tx[], fx.rates, dayKey(new Date(), DAY_TZ));
+  const hs = holdings((txs ?? []) as Tx[], fx.rates, dayKey(new Date(), DAY_TZ), costMethodsOf(chosen));
   const symbols = [...new Set(hs.filter((h) => h.quantity > 0).map((h) => h.symbol))];
   const quotes: Record<string, PriceInfo> = {};
   for (const q of await getQuotes(admin, symbols)) quotes[q.symbol] = q;

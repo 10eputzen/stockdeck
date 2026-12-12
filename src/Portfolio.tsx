@@ -3,7 +3,7 @@ import { afterServerRefresh, staleSymbols } from './lib/staleQuotes'
 import { PullToRefresh } from './ui/PullToRefresh'
 import { useTranslation } from 'react-i18next'
 import { fetchAllRows } from '../supabase/functions/_shared/pagedRows.ts'
-import { dayKey, holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
+import { costMethodsOf, dayKey, holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
 import { usePortfolioView, type PfView } from './lib/nav'
@@ -57,7 +57,7 @@ function usePortfolio(userId: string) {
   const [refreshing, setRefreshing] = useState(false)
   const loadInner = useCallback(async () => {
     const [pf, tx, fx] = await Promise.all([
-      supabase.from('portfolios').select('id, name, currency, position, collapsed, archived').order('position'),
+      supabase.from('portfolios').select('id, name, currency, position, collapsed, archived, cost_method').order('position'),
       fetchAllRows((from, to) => supabase.from('transactions').select(TX_COLS).order('date').order('created_at').order('id').range(from, to))
         .then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
       fetchFx().catch(() => null),
@@ -149,11 +149,12 @@ export function PortfolioPage({
   const { confirm, prompt } = useDialogs()
   const [dialog, setDialog] = useState<null | 'tx' | 'csv'>(null)
   const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
+  const methods = useMemo(() => costMethodsOf(data?.portfolios ?? []), [data?.portfolios])
   const view = useMemo(() => {
     if (!data || !quotes) return null
-    const hs = holdings(data.txs, data.fx, dayKey(new Date()))
+    const hs = holdings(data.txs, data.fx, dayKey(new Date()), methods)
     return valuate(hs, quotes, data.fx, startOfToday())
-  }, [data, quotes])
+  }, [data, quotes, methods])
   // Hinweis, sobald ein gehaltener Wert mit dem vor-/nachbörslichen Kurs bewertet ist
   const extUsed = !!view?.positions.some((p) => quotes?.[p.symbol]?.ext_applied)
 
@@ -173,6 +174,13 @@ export function PortfolioPage({
     if (!name || name === p.name) return
     const { error } = await supabase.from('portfolios').update({ name: name.slice(0, 60) }).eq('id', p.id)
     if (error) onToast(t('portfolio.renameError'))
+    load()
+  }
+  async function setCostMethod(p: Portfolio) {
+    const cost_method = p.cost_method === 'fifo' ? 'average' : 'fifo'
+    setData((d) => d && { ...d, portfolios: d.portfolios.map((x) => (x.id === p.id ? { ...x, cost_method } : x)) })
+    const { error } = await supabase.from('portfolios').update({ cost_method }).eq('id', p.id)
+    onToast(error ? t('portfolio.costMethodError') : t(cost_method === 'fifo' ? 'portfolio.costMethodSetFifo' : 'portfolio.costMethodSetAverage', { name: p.name }))
     load()
   }
   async function setArchived(p: Portfolio, archived: boolean) {
@@ -276,7 +284,7 @@ export function PortfolioPage({
       <TotalsCard t={view?.totals} />
       {extUsed && <p className="muted small pf-exthint">{t('portfolio.extPrices')}</p>}
 
-      {(!data || data.txs.length > 0) && <HistoryCard userId={userId} txs={data?.txs} fx={data?.fx} quotes={quotes} />}
+      {(!data || data.txs.length > 0) && <HistoryCard userId={userId} txs={data?.txs} fx={data?.fx} quotes={quotes} methods={methods} />}
 
       {empty ? (
         <div className="mcard pf-empty">
@@ -316,7 +324,7 @@ export function PortfolioPage({
                       <span className={`num small pf-headchg ${dirOf(mode === 'day' ? tot.day : tot.gain)}`}>
                         {(mode === 'day' ? tot.day_pct : tot.gain_pct) == null ? '' : pct.format((mode === 'day' ? tot.day_pct : tot.gain_pct)!)}
                       </span>
-                      <PfMenu onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
+                      <PfMenu costMethod={p.cost_method} onCostMethod={() => setCostMethod(p)} onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
                     </div>
                     {!p.collapsed &&
                       (rows.length ? (

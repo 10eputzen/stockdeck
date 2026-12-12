@@ -1,6 +1,6 @@
 // MCP-Werkzeug list_trades: realisierte Gewinne je Verkauf. Reine Rechnung ohne Datenbankzugriff,
 // damit sie sich testen lässt; dieselbe Rechenfunktion (`activity`) nutzt die App.
-import { activity, eventAmount, summarize, type FxRates, type Tx } from "../_shared/positions.ts";
+import { activity, eventAmount, summarize, type CostMethods, type FxRates, type Tx } from "../_shared/positions.ts";
 
 export const LIST_TRADES_TOOL = {
   name: "list_trades",
@@ -24,10 +24,10 @@ const round = (n: number | null, d = 2) => (n == null || !Number.isFinite(n) ? n
 
 export type TradeArgs = { year?: number; type?: "sell" | "all"; limit?: number };
 
-export function buildTrades(txs: Tx[], portfolioNames: Map<string, string>, fx: FxRates, args: TradeArgs) {
+export function buildTrades(txs: Tx[], portfolioNames: Map<string, string>, fx: FxRates, args: TradeArgs, methods?: CostMethods) {
   const limit = Math.min(1000, Math.max(1, Math.floor(args.limit ?? 100)));
   const year = args.year ? String(args.year) : null;
-  const { events, closed } = activity(txs, fx);
+  const { events, closed } = activity(txs, fx, methods);
   const inYear = events.filter((e) => !year || e.tx.date.startsWith(year));
   const totals = summarize(inYear, fx);
   const shown = args.type === "all" ? inYear : inYear.filter((e) => e.tx.type === "sell");

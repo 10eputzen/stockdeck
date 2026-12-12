@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { holdings, valuate } from '../../supabase/functions/_shared/positions.ts'
+import { costMethodsOf, holdings, valuate } from '../../supabase/functions/_shared/positions.ts'
 import { eur, eurSigned, isoDate, money, pct, price } from '../lib/format'
 import { fetchFx, supabase, TX_COLS, type Portfolio, type Quote, type Transaction } from '../lib/supabase'
 import { TX_LABEL } from '../lib/txLabels'
@@ -15,7 +15,7 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
   const [msg, setMsg] = useState<string | null>(null)
   const load = useCallback(async () => {
     const [pf, tx, fx] = await Promise.all([
-      supabase.from('portfolios').select('id, name, currency, position, collapsed, archived').order('position'),
+      supabase.from('portfolios').select('id, name, currency, position, collapsed, archived, cost_method').order('position'),
       supabase.from('transactions').select(TX_COLS).eq('symbol', symbol).order('date', { ascending: false }),
       fetchFx().catch(() => ({ rates: { EUR: 1 } })),
     ])
@@ -34,7 +34,7 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
       </div>
     )
   const quotes = quote ? { [symbol]: quote } : {}
-  const { positions } = valuate(holdings(state.txs, state.fx), quotes, state.fx)
+  const { positions } = valuate(holdings(state.txs, state.fx, undefined, costMethodsOf(state.portfolios)), quotes, state.fx)
   const byPf = new Map(state.portfolios.map((p) => [p.id, p.name]))
   return (
     <div className="postab">
