@@ -253,6 +253,7 @@ button.pf-legend-row:hover { background: var(--hover); }
 .tax-detail .tax-table { max-width: 32rem; }
 .tax-cls select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
 .tax-depot .row:last-child { border-bottom: 0; }
+.tax-table tr.tax-total td { font-weight: 600; border-top: 1px solid var(--line, currentColor); }
 .tax-depot .grouphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 14px; }
 .tax-depot .grouphead .pf-headval { margin-left: auto; }
 @media (max-width: 767px) {

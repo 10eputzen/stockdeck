@@ -300,35 +300,43 @@ function DepotBlock({
                   )}
                   {isOpen && (
                     <div className="tax-detail">
-                      <p className="small">
-                        {t('portfolio.tax.soldAt', {
-                          date: isoDate(s.sale_date),
-                          qty: qtyExact.format(s.quantity),
-                          price: perShare.format(s.quantity > 0 ? s.proceeds_eur / s.quantity : 0),
-                          proceeds: eur.format(s.proceeds_eur),
-                        })}
-                      </p>
                       <table className="tax-table">
                         <thead>
                           <tr>
-                            <th>{t('portfolio.tax.lotBought')}</th>
+                            <th></th>
+                            <th>{t('portfolio.colDate')}</th>
                             <th className="num">{t('portfolio.colShares')}</th>
-                            <th className="num">{t('portfolio.tax.colPerShare')}</th>
-                            <th className="num">{t('portfolio.tax.colCost')}</th>
+                            <th className="num">{t('portfolio.tax.colPrice')}</th>
+                            <th className="num">{t('portfolio.tax.colFees')}</th>
+                            <th className="num">{t('portfolio.tax.colAmount')}</th>
                           </tr>
                         </thead>
                         <tbody>
+                          <tr>
+                            <td>{t('portfolio.tax.rowSell')}</td>
+                            <td>{isoDate(s.sale_date)}</td>
+                            <td className="num">{qtyExact.format(s.quantity)}</td>
+                            <td className="num">{s.quantity > 0 ? perShare.format((s.proceeds_eur + s.fees_eur) / s.quantity) : '–'}</td>
+                            <td className="num">{s.fees_eur ? eur.format(s.fees_eur) : '–'}</td>
+                            <td className="num">{eur.format(s.proceeds_eur)}</td>
+                          </tr>
                           {s.lots.map((l, j) => (
                             <tr key={j}>
+                              <td>{t('portfolio.tax.rowBuy')}</td>
                               <td>
                                 {isoDate(l.date)}
                                 {l.tax_free && <span className="muted small"> · {t('portfolio.tax.taxFree')}</span>}
                               </td>
                               <td className="num">{qtyExact.format(l.quantity)}</td>
                               <td className="num">{l.quantity > 0 ? perShare.format(l.cost_eur / l.quantity) : '–'}</td>
-                              <td className="num">{eur.format(l.cost_eur)}</td>
+                              <td className="num muted">{t('portfolio.tax.feesIncluded')}</td>
+                              <td className="num">{eur.format(-l.cost_eur)}</td>
                             </tr>
                           ))}
+                          <tr className="tax-total">
+                            <td colSpan={5}>{t('portfolio.tax.colGain')}</td>
+                            <td className="num">{eurSigned.format(s.gain_eur + s.gain_tax_free_eur)}</td>
+                          </tr>
                         </tbody>
                       </table>
                       {s.flags.map((f) => (

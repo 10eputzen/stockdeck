@@ -505,7 +505,12 @@
       "flag_unsupported_short": "Derivative without an opening booking (e.g. short CFD): result not reliable, check the broker statement.",
       "colPerShare": "Cost per share",
       "perShareShort": "share",
-      "soldAt": "Sold on {{date}}: {{qty}} shares, proceeds after fees {{proceeds}} ({{price}} per share)."
+      "colPrice": "Price per share",
+      "colFees": "Fees",
+      "colAmount": "Amount",
+      "rowSell": "Sale",
+      "rowBuy": "Purchase",
+      "feesIncluded": "in price"
     }
   },
   "detail": {
