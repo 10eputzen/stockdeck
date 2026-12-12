@@ -202,12 +202,14 @@ export function realize(txs: Tx[], ctx: TaxContext): TaxResult {
   const moveTransfer = (o: Tx, i: Tx) => {
     const moved = take(book(o.portfolio_id, o.symbol), o.quantity);
     const target = book(i.portfolio_id, i.symbol);
-    for (const l of moved.out) target.push(l);
+    // Umtausch im selben Depot (Zusammenlegung, ISIN-Wechsel): Stückzahl umrechnen, Kaufdatum und Kosten bleiben
+    const ratio = o.quantity > 0 && i.symbol !== o.symbol ? i.quantity / o.quantity : 1;
+    for (const l of moved.out) target.push({ ...l, quantity: l.quantity * ratio });
     if (moved.rest > EPS) {
       // Ausbuchung ohne gedeckten Bestand: Rest zum Kurs der Einbuchung
       const flags = new Set<Flag>();
-      const part = moved.rest / i.quantity;
-      target.push({ date: i.date, quantity: moved.rest, cost_eur: conv((i.quantity * i.price + i.fees) * part, i, flags), transfer_cost: true });
+      const part = (moved.rest * ratio) / i.quantity;
+      target.push({ date: i.date, quantity: moved.rest * ratio, cost_eur: conv((i.quantity * i.price + i.fees) * part, i, flags), transfer_cost: true });
     }
     // gleiche Reihenfolge wie bei Käufen
     target.sort((a, b) => a.date.localeCompare(b.date));
@@ -252,7 +254,9 @@ export function realize(txs: Tx[], ctx: TaxContext): TaxResult {
       case "sell": {
         const cls = classOf(t, flags);
         const { out, rest } = take(book(t.portfolio_id, t.symbol), t.quantity);
-        if (rest > EPS) flags.add(cls === "derivative" && out.length === 0 ? "unsupported_short" : "missing_buys");
+        // Rundungsrest aus dem Import (höchstens 0,1 % der verkauften Stück) ist kein fehlender Kauf
+        const dust = out.length > 0 && rest <= t.quantity * 0.001;
+        if (rest > EPS && !dust) flags.add(cls === "derivative" && out.length === 0 ? "unsupported_short" : "missing_buys");
         if (out.some((l) => l.transfer_cost)) flags.add("transfer_cost");
         const proceeds = conv(t.quantity * t.price - t.fees, t, flags);
         const feesEur = conv(t.fees, t, flags);
@@ -355,6 +359,20 @@ export function pairTransfers(sorted: Tx[]): Map<Tx, Tx> {
       pairs.set(o, best);
       pairs.set(best, o);
     }
+  }
+  // Umtausch im selben Depot am selben Tag (Zusammenlegung oder ISIN-Wechsel): genau eine Aus- und eine Einbuchung mit anderem Symbol
+  const key = (t: Tx) => `${t.portfolio_id}|${t.date.slice(0, 10)}`;
+  const open = (type: Tx["type"]) => {
+    const m = new Map<string, Tx[]>();
+    for (const t of sorted) if (t.type === type && !pairs.has(t)) m.set(key(t), [...(m.get(key(t)) ?? []), t]);
+    return m;
+  };
+  const outs = open("transfer_out");
+  for (const [k, inList] of open("transfer_in")) {
+    const outList = outs.get(k);
+    if (inList.length !== 1 || outList?.length !== 1 || inList[0].symbol === outList[0].symbol) continue;
+    pairs.set(outList[0], inList[0]);
+    pairs.set(inList[0], outList[0]);
   }
   return pairs;
 }

@@ -128,6 +128,26 @@ describe('realize (FIFO)', () => {
     expect(r.sales[0].cost_eur).toBeCloseTo(500)
   })
 
+  it('carries cost and date through a reverse split with a new ISIN in the same portfolio', () => {
+    const r = realize(
+      [
+        tx({ type: 'buy', date: '2023-01-01', quantity: 200, price: 10, symbol: 'OLD' }),
+        tx({ type: 'transfer_out', date: '2025-01-15', quantity: 200, price: 0, symbol: 'OLD' }),
+        tx({ type: 'transfer_in', date: '2025-01-15', quantity: 200 / 6, price: 60, symbol: 'NEW' }),
+        tx({ type: 'sell', date: '2025-12-12', quantity: 200 / 6, price: 6, symbol: 'NEW' }),
+      ],
+      ctx,
+    )
+    expect(r.sales[0].cost_eur).toBeCloseTo(2000)
+    expect(r.sales[0].lots[0].date).toBe('2023-01-01')
+    expect(r.sales[0].flags).toEqual([])
+  })
+
+  it('ignores a rounding remainder of an imported sale', () => {
+    const r = realize([tx({ type: 'buy', date: '2025-08-05', quantity: 154.90153, price: 45 }), tx({ type: 'sell', date: '2025-10-17', quantity: 154.9153, price: 46 })], ctx)
+    expect(r.sales[0].flags).toEqual([])
+  })
+
   it('flags a derivative sale without an opening lot as unsupported short', () => {
     const r = realize([tx({ type: 'sell', date: '2026-02-01', quantity: 1, price: 10, name: 'Demo CFD' })], ctx)
     expect(r.sales[0].asset_class).toBe('derivative')
