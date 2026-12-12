@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fxNeeds, rateLookup, realize, type AssetClass, type TaxResult } from '../../supabase/functions/_shared/fifo.ts'
 import { readCache, writeCache } from '../lib/cache'
 import { fetchFxSeries, supabase, type Transaction } from '../lib/supabase'
@@ -19,6 +19,8 @@ export function useTaxReport(userId: string, txs: Transaction[] | undefined, fx:
   })
   const [classes, setClasses] = useState<Record<string, AssetClass> | null>(() => readCache(`ac:${userId}`))
   const [error, setError] = useState(false)
+  /** Vom Nutzer geänderte Symbole: eine spät eintreffende erste Abfrage überschreibt sie nicht */
+  const touched = useRef(new Set<string>())
 
   useEffect(() => {
     if (!need || series?.key === seriesKey) return
@@ -52,8 +54,15 @@ export function useTaxReport(userId: string, txs: Transaction[] | undefined, fx:
         if (off) return
         // Ohne Tabelle (Migration fehlt) oder bei Fehlern: nur die Schätzung
         const map = e ? {} : Object.fromEntries((data ?? []).map((r) => [r.symbol as string, r.asset_class as AssetClass]))
-        setClasses(map)
-        writeCache(`ac:${userId}`, map)
+        setClasses((cur) => {
+          const next: Record<string, AssetClass> = { ...map }
+          for (const sym of touched.current) {
+            if (cur?.[sym]) next[sym] = cur[sym]
+            else delete next[sym]
+          }
+          writeCache(`ac:${userId}`, next)
+          return next
+        })
       })
     return () => {
       off = true
@@ -62,19 +71,25 @@ export function useTaxReport(userId: string, txs: Transaction[] | undefined, fx:
 
   const setClass = useCallback(
     async (symbol: string, cls: AssetClass | null) => {
-      setClasses((c) => {
-        const next = { ...(c ?? {}) }
-        if (cls) next[symbol] = cls
-        else delete next[symbol]
-        writeCache(`ac:${userId}`, next)
-        return next
-      })
+      const apply = (value: AssetClass | null | undefined) =>
+        setClasses((c) => {
+          const next = { ...(c ?? {}) }
+          if (value) next[symbol] = value
+          else delete next[symbol]
+          writeCache(`ac:${userId}`, next)
+          return next
+        })
+      const before = classes?.[symbol]
+      touched.current.add(symbol)
+      apply(cls)
       const { error: e } = cls
         ? await supabase.from('asset_classes').upsert({ symbol, asset_class: cls, updated_at: new Date().toISOString() })
         : await supabase.from('asset_classes').delete().eq('symbol', symbol)
+      // Nicht gespeichert: alten Stand zurück, damit der Report nicht mit einer verlorenen Zuordnung rechnet
+      if (e) apply(before)
       return !e
     },
-    [userId],
+    [userId, classes],
   )
 
   const result: TaxResult | null = useMemo(() => {

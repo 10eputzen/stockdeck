@@ -16,6 +16,12 @@ const cell = (v: string | number | null | undefined) => {
   return /[;"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+/** Textzelle: führende Formelzeichen entschärfen, damit Excel einen Namen wie „=…“ nicht als Formel ausführt. */
+const txt = (v: string | null | undefined) => {
+  const s = String(v ?? '')
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+}
+
 /** Betrag ohne Tausendertrennzeichen, mit Komma (de) oder Punkt (en), damit Excel ihn als Zahl liest. */
 export const csvNum = (n: number | null | undefined, comma: boolean, digits = 2) =>
   n == null || !Number.isFinite(n) ? '' : comma ? n.toFixed(digits).replace('.', ',') : n.toFixed(digits)
@@ -28,11 +34,11 @@ const join = (rows: (string | number | null | undefined)[][]) => rows.map((r) =>
 export function salesCsv(sales: Realization[], pfName: (id: string) => string, l: TaxCsvLabels, comma: boolean): string {
   const rows = sales.map((s) => [
     s.sale_date,
-    pfName(s.portfolio_id),
+    txt(pfName(s.portfolio_id)),
     l.classes[s.asset_class] ?? s.asset_class,
-    s.name ?? s.symbol,
-    s.isin ?? '',
-    s.symbol,
+    txt(s.name ?? s.symbol),
+    txt(s.isin),
+    txt(s.symbol),
     qty(s.quantity, comma),
     csvNum(s.proceeds_eur, comma),
     csvNum(s.cost_eur, comma),
@@ -49,10 +55,10 @@ export function salesCsv(sales: Realization[], pfName: (id: string) => string, l
 export function dividendsCsv(divs: DividendRow[], pfName: (id: string) => string, l: TaxCsvLabels, comma: boolean): string {
   const rows = divs.map((d) => [
     d.date,
-    pfName(d.portfolio_id),
+    txt(pfName(d.portfolio_id)),
     l.classes[d.asset_class] ?? d.asset_class,
-    d.name ?? d.symbol,
-    d.isin ?? '',
+    txt(d.name ?? d.symbol),
+    txt(d.isin),
     csvNum(d.gross_eur, comma),
     csvNum(d.taxes_eur, comma),
     csvNum(d.net_eur, comma),

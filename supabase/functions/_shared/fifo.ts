@@ -16,7 +16,9 @@ export type Flag =
   /** Einstand stammt aus einer Einbuchung ohne passende Ausbuchung (Kurs der Einbuchung) */
   | "transfer_cost"
   /** Anlageklasse nur geraten (kein eindeutiges Merkmal, keine eigene Zuordnung) */
-  | "unclassified";
+  | "unclassified"
+  /** Derivat ohne Eröffnungsposten (z. B. Short-CFD): im Datenmodell nicht abbildbar, Ergebnis nicht verlässlich */
+  | "unsupported_short";
 
 /** Wechselkurs: Fremdwährung je 1 EUR am Tag `date` (oder davor); `undefined` = unbekannt. */
 export type RateAt = (currency: string, date: string) => number | undefined;
@@ -102,19 +104,22 @@ const days = (from: string, to: string) => Math.max(0, Math.round((dayNum(to) - 
 /** § 23 EStG: steuerfrei, wenn zwischen Anschaffung und Veräußerung mehr als ein Jahr liegt. */
 export function overOneYear(bought: string, sold: string): boolean {
   const b = new Date(bought.slice(0, 10) + "T00:00:00Z");
-  const limit = Date.UTC(b.getUTCFullYear() + 1, b.getUTCMonth(), b.getUTCDate());
+  // Kauf am 29.02.: die Frist endet am 28.02. des Folgejahres (kein Überlauf auf den 01.03.)
+  const leap = b.getUTCMonth() === 1 && b.getUTCDate() === 29;
+  const limit = Date.UTC(b.getUTCFullYear() + 1, 1 + (leap ? 0 : b.getUTCMonth() - 1), leap ? 28 : b.getUTCDate());
   return dayNum(sold) > limit;
 }
 
 const FUND_RE = /\b(ETF|ETC|UCITS|FUND|FONDS|INDEX|ISHARES|VANGUARD|XTRACKERS|AMUNDI|LYXOR|SPDR|INVESCO|WISDOMTREE|MSCI|S&P 500)\b/i;
-const DERIV_RE = /\b(CFD|TURBO|KNOCK.?OUT|OPTIONSSCHEIN|WARRANT|FAKTOR|MINI.?FUTURE|LONG|SHORT)\b/i;
+const DERIV_RE = /\b(CFD|TURBO|KNOCK.?OUT|OPTIONSSCHEIN|WARRANT|FAKTOR|MINI.?FUTURE)\b/i;
 
 /** Anlageklasse aus Symbol, ISIN und Name; `guessed` = kein eindeutiges Merkmal. */
 export function guessClass(symbol: string, isin: string | null | undefined, name: string | null | undefined): { cls: AssetClass; guessed: boolean } {
   if (isCryptoSymbol(symbol)) return { cls: "crypto", guessed: false };
   const n = name ?? "";
-  if (DERIV_RE.test(n)) return { cls: "derivative", guessed: false };
+  // Fondsmerkmal zuerst: „… Short Duration … UCITS ETF“ ist ein Fonds, kein Derivat
   if (FUND_RE.test(n)) return { cls: "fund", guessed: false };
+  if (DERIV_RE.test(n)) return { cls: "derivative", guessed: false };
   // Aktien-ISINs sind der Normalfall; ohne Fondsmerkmal gilt Aktie als begründete Annahme
   if (isin) return { cls: "stock", guessed: false };
   return { cls: "stock", guessed: true };
@@ -227,7 +232,8 @@ export function realize(txs: Tx[], ctx: TaxContext): TaxResult {
       case "transfer_out": {
         const other = pairs.get(t);
         if (other) {
-          moveTransfer(t.type === "transfer_out" ? t : other, t.type === "transfer_in" ? t : other);
+          // Posten wandern an der Stelle der Ausbuchung: Verkäufe im Quelldepot davor verbrauchen sie zuerst
+          if (t.type === "transfer_out") moveTransfer(t, other);
           break;
         }
         if (t.type === "transfer_in")
@@ -246,7 +252,7 @@ export function realize(txs: Tx[], ctx: TaxContext): TaxResult {
       case "sell": {
         const cls = classOf(t, flags);
         const { out, rest } = take(book(t.portfolio_id, t.symbol), t.quantity);
-        if (rest > EPS) flags.add("missing_buys");
+        if (rest > EPS) flags.add(cls === "derivative" && out.length === 0 ? "unsupported_short" : "missing_buys");
         if (out.some((l) => l.transfer_cost)) flags.add("transfer_cost");
         const proceeds = conv(t.quantity * t.price - t.fees, t, flags);
         const feesEur = conv(t.fees, t, flags);

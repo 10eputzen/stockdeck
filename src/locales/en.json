@@ -501,7 +501,8 @@
       "pdfAllDepots": "All portfolios",
       "pdfSales": "Sales",
       "pdfFootnote": "* Booking with a note (missing buys, exchange rate, transfer or guessed asset class). Created with stockdeck.",
-      "colCostShort": "Cost"
+      "colCostShort": "Cost",
+      "flag_unsupported_short": "Derivative without an opening booking (e.g. short CFD): result not reliable, check the broker statement."
     }
   },
   "detail": {

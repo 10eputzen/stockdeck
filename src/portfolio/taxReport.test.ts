@@ -114,6 +114,26 @@ describe('realize (FIFO)', () => {
     expect(r.sales[0].flags).toEqual([])
   })
 
+  it('moves lots at the outbound booking, so an earlier sale in the source uses them first', () => {
+    const r = realize(
+      [
+        tx({ type: 'buy', date: '2025-01-01', quantity: 5, price: 100, portfolio_id: 'a' }),
+        tx({ type: 'buy', date: '2025-02-01', quantity: 5, price: 200, portfolio_id: 'a' }),
+        tx({ type: 'transfer_in', date: '2026-01-05', quantity: 5, price: 300, portfolio_id: 'b' }),
+        tx({ type: 'sell', date: '2026-01-05', quantity: 5, price: 300, portfolio_id: 'a' }),
+        tx({ type: 'transfer_out', date: '2026-01-05', quantity: 5, price: 300, portfolio_id: 'a' }),
+      ],
+      ctx,
+    )
+    expect(r.sales[0].cost_eur).toBeCloseTo(500)
+  })
+
+  it('flags a derivative sale without an opening lot as unsupported short', () => {
+    const r = realize([tx({ type: 'sell', date: '2026-02-01', quantity: 1, price: 10, name: 'Demo CFD' })], ctx)
+    expect(r.sales[0].asset_class).toBe('derivative')
+    expect(r.sales[0].flags).toContain('unsupported_short')
+  })
+
   it('uses the price of an unmatched inflow as cost and flags it', () => {
     const r = realize([tx({ type: 'transfer_in', date: '2025-01-05', quantity: 2, price: 50 }), tx({ type: 'sell', date: '2026-02-01', quantity: 2, price: 60 })], ctx)
     expect(r.sales[0].cost_eur).toBeCloseTo(100)
@@ -186,10 +206,14 @@ describe('helpers', () => {
     expect(guessClass('VWCE.DE', 'IE00BK5BQT80', 'Vanguard FTSE All-World UCITS ETF').cls).toBe('fund')
     expect(guessClass('TSLA', 'US88160R1014', 'Tesla').cls).toBe('stock')
     expect(guessClass('XYZ', null, 'Xyz')).toEqual({ cls: 'stock', guessed: true })
+    expect(guessClass('SDCB', 'IE0000000009', 'iShares Short Duration Corp Bond UCITS ETF').cls).toBe('fund')
+    expect(guessClass('TURB', 'DE0000000009', 'Turbo Long Demo').cls).toBe('derivative')
   })
-  it('applies the one-year rule strictly', () => {
+  it('applies the one-year rule strictly, also for a purchase on 29 February', () => {
     expect(overOneYear('2025-03-01', '2026-03-01')).toBe(false)
     expect(overOneYear('2025-03-01', '2026-03-02')).toBe(true)
+    expect(overOneYear('2024-02-29', '2025-02-28')).toBe(false)
+    expect(overOneYear('2024-02-29', '2025-03-01')).toBe(true)
   })
   it('looks up the last published rate on or before a date', () => {
     const r = rateLookup({ '2026-01-02': { USD: 1.1 }, '2026-01-05': { USD: 1.2 } })
@@ -209,6 +233,8 @@ describe('tax CSV', async () => {
     const lines = salesCsv(r.sales, () => 'Depot', labels, true).trim().split('\r\n')
     expect(lines[0]).toBe('a;b')
     expect(lines[1]).toBe('2026-02-01;Depot;Aktien;"A; B";US0000000001;ABC;3;3000,00;20,00;2980,00;;0,00;2026-01-10:2:20.00|2026-02-01:1:0.00;Käufe fehlen')
+    const evil = realize([tx({ type: 'buy', date: '2026-01-10', quantity: 1, price: 1, name: '=HYPERLINK(1)' }), tx({ type: 'sell', date: '2026-02-01', quantity: 1, price: 1, name: '=HYPERLINK(1)' })], ctx)
+    expect(salesCsv(evil.sales, () => '+Depot', labels, true).split('\r\n')[1]).toMatch(/^2026-02-01;'\+Depot;Aktien;'=HYPERLINK\(1\);/)
     const d = realize([tx({ type: 'dividend', date: '2026-04-01', price: 10, taxes: 2 })], ctx)
     expect(dividendsCsv(d.dividends, () => 'Depot', labels, false).split('\r\n')[1]).toBe('2026-04-01;Depot;Aktien;Abc Corp;US0000000001;10.00;2.00;8.00;')
   })

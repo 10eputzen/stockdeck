@@ -37,9 +37,12 @@ export async function getFxSeries(from: string, currencies: string[]): Promise<R
   const hit = seriesCache.get(key);
   if (hit && hit.until > Date.now()) return hit.rates;
   const to = new Date().toISOString().slice(0, 10);
-  const res = await fetch(`https://api.frankfurter.app/${start}..${to}?from=EUR&to=${ccys.join(",")}`);
+  const res = await fetch(`https://api.frankfurter.dev/v1/${start}..${to}?from=EUR&to=${ccys.join(",")}`);
   if (!res.ok) throw new Error(`frankfurter ${res.status}`);
   const rates = ((await res.json()).rates ?? {}) as Record<string, Record<string, number>>;
+  // Höchstens 20 Einträge merken: abgelaufene zuerst, sonst der älteste
+  for (const [k, v] of seriesCache) if (v.until <= Date.now()) seriesCache.delete(k);
+  while (seriesCache.size >= 20) seriesCache.delete(seriesCache.keys().next().value!);
   seriesCache.set(key, { until: Date.now() + 12 * 3600_000, rates });
   return rates;
 }

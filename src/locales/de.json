@@ -501,7 +501,8 @@
       "pdfAllDepots": "Alle Depots",
       "pdfSales": "Verkäufe",
       "pdfFootnote": "* Buchung mit Hinweis (fehlende Käufe, Wechselkurs, Einbuchung oder geschätzte Anlageklasse). Erstellt mit stockdeck.",
-      "colCostShort": "Kosten"
+      "colCostShort": "Kosten",
+      "flag_unsupported_short": "Derivat ohne Eröffnungsbuchung (z. B. Short-CFD): Ergebnis nicht verlässlich, bitte mit der Broker-Abrechnung prüfen."
     }
   },
   "detail": {

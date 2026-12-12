@@ -2,7 +2,7 @@ import { taxYears, type AssetClass, type ClassSummary, type TaxResult, type TaxY
 import type { Tx } from '../../supabase/functions/_shared/positions.ts'
 
 /** Hinweise je Buchung (Schlüssel der Übersetzungen portfolio.tax.flag_*). */
-export const FLAGS = ['missing_buys', 'missing_fx', 'transfer_cost', 'unclassified'] as const
+export const FLAGS = ['missing_buys', 'missing_fx', 'transfer_cost', 'unclassified', 'unsupported_short'] as const
 
 /** Reihenfolge der Verlusttöpfe im Report: Aktien zuerst (eigener Verlusttopf), Krypto zuletzt (§ 23 EStG). */
 export const CLASS_ORDER: AssetClass[] = ['stock', 'fund', 'derivative', 'other', 'crypto']

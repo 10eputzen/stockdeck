@@ -29,7 +29,7 @@ const need = fxNeeds(txs);
 let series: Record<string, Record<string, number>> = {};
 if (need.currencies.length) {
   const to = new Date().toISOString().slice(0, 10);
-  const res = await fetch(`https://api.frankfurter.app/${need.from}..${to}?from=EUR&to=${need.currencies.join(",")}`);
+  const res = await fetch(`https://api.frankfurter.dev/v1/${need.from}..${to}?from=EUR&to=${need.currencies.join(",")}`);
   if (!res.ok) throw new Error(`frankfurter ${res.status}`);
   series = (await res.json()).rates;
 }
