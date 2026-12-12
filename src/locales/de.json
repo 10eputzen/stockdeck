@@ -505,7 +505,12 @@
       "flag_unsupported_short": "Derivat ohne Eröffnungsbuchung (z. B. Short-CFD): Ergebnis nicht verlässlich, bitte mit der Broker-Abrechnung prüfen.",
       "colPerShare": "Kosten je Stück",
       "perShareShort": "Stück",
-      "soldAt": "Verkauft am {{date}}: {{qty}} Stück, Erlös nach Gebühren {{proceeds}} ({{price}} je Stück)."
+      "colPrice": "Kurs je Stück",
+      "colFees": "Gebühren",
+      "colAmount": "Betrag",
+      "rowSell": "Verkauf",
+      "rowBuy": "Kauf",
+      "feesIncluded": "im Kurs"
     }
   },
   "detail": {
