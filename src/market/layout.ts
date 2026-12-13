@@ -32,3 +32,19 @@ export function mapHeight(width: number, narrow: boolean, viewportH: number, top
   if (narrow) return Math.round(width * 1.3);
   return Math.round(Math.max(320, Math.min(width * 0.55, viewportH - top - 24)));
 }
+
+export type TileContent = { text: boolean; tickerOnly: boolean; logo: boolean; step: "s" | "m" | "l" }
+
+/**
+ * What a tile of this size shows: ticker and change from 48 x 32; below that the ticker alone when it fits
+ * (11 px monospace, about 7 px per letter); from 72 x 56 also the logo; from 90 x 64 / 140 x 90 larger type (and price).
+ */
+export function tileContent(w: number, h: number, symbol: string): TileContent {
+  const text = w >= 48 && h >= 32
+  return {
+    text,
+    tickerOnly: !text && w >= symbol.length * 7 + 6 && h >= 16,
+    logo: w >= 72 && h >= 56,
+    step: w >= 140 && h >= 90 ? "l" : w >= 90 && h >= 64 ? "m" : "s",
+  }
+}

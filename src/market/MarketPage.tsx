@@ -4,6 +4,7 @@ import { LOCALE } from "../i18n";
 import { breadth } from "../watchlist/heat";
 import { mapHeight } from "./layout";
 import { MarketMap } from "./MarketMap";
+import { topItems } from "./snapshot";
 import { useMarketMap } from "./useMarketMap";
 
 const pctFmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2, minimumFractionDigits: 2, signDisplay: "exceptZero" });
@@ -16,9 +17,7 @@ export function MarketPage({ narrow, onOpen }: { narrow: boolean; onOpen: (symbo
   const { t } = useTranslation();
   const { data, state, refreshing, reload } = useMarketMap();
   const [top, setTop] = useState<50 | 100>(50);
-  // Phones always show the top 50
-  const count = narrow ? 50 : top;
-  const items = useMemo(() => data?.items.slice(0, count) ?? [], [data, count]);
+  const items = useMemo(() => topItems(data, top, narrow), [data, top, narrow]);
   const b = useMemo(() => breadth(items.map((i) => i.change_pct)), [items]);
   const asOf = data ? new Date(data.as_of) : null;
 

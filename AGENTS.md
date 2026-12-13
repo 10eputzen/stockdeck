@@ -23,6 +23,7 @@ npm run lint && npx tsc -b && npm test && npm run build
 - Database changes are new files in `supabase/migrations/`; never edit a released migration. New tables get Row Level Security policies in the same migration.
 - Bank connectors in `connectors/` follow the privacy rules in CONTRIBUTING.md.
 - Add a line to `Unreleased` in CHANGELOG.md for changes users notice.
+- A feature comes with automated tests for its edge states (empty, partial or still-loading data, size limits, small screens), not only the happy path. Before it is reported as done, it is also run against the real backend with a test user; a mocked UI or a bundle check is not enough.
 
 ## Deploy
 

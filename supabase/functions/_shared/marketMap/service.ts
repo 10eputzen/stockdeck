@@ -36,7 +36,10 @@ async function loadProfiles(admin: SupabaseClient): Promise<{ profiles: Map<stri
     }));
   }
   const profiles = new Map((todo.length ? await read() : rows).map((r) => [r.symbol, r]));
-  return { profiles, complete: todo.length < PROFILES_PER_REBUILD };
+  // A candidate without any row failed to load (for example Finnhub's rate limit): try again soon.
+  // A row without shares (the provider does not know them) stays as it is and does not hold the map back.
+  const failed = todo.some((s) => !profiles.has(s));
+  return { profiles, complete: todo.length < PROFILES_PER_REBUILD && !failed };
 }
 
 /** Returns the snapshot, rebuilding it first when it is stale; on a failed rebuild the old one is returned. */

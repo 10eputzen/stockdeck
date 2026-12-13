@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { marketActive } from '../lib/marketHours'
+import { sameSnapshot } from './snapshot'
 import { fetchMarketMap, type MarketMapData } from '../lib/supabase'
 
 /** The server rebuilds the snapshot at most every 5 minutes, so polling faster is pointless. */
@@ -18,7 +19,7 @@ export function useMarketMap() {
       const map = await fetchMarketMap()
       if (!alive.current) return
       // Same snapshot: keep the old object, so nothing re-renders or moves
-      setData((old) => (old && map && old.as_of === map.as_of && old.session === map.session && old.partial === map.partial && old.items.length === map.items.length ? old : map))
+      setData((old) => (sameSnapshot(old, map) ? old : map))
       setState('ok')
     } catch {
       if (alive.current) setState((s) => (s === 'ok' ? s : 'error'))
