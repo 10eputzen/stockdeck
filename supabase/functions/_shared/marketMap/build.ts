@@ -3,7 +3,8 @@ import type { DayChange } from "../providers/types.ts";
 import type { Sector } from "./universe.ts";
 
 export type MarketItem = { symbol: string; name: string | null; sector: Sector; cap: number; price: number; change_pct: number; logo: string | null };
-export type MarketMap = { as_of: string; session: "open" | "closed"; items: MarketItem[] };
+/** `partial`: company profiles are still being filled, more candidates will appear with the next rebuild. */
+export type MarketMap = { as_of: string; session: "open" | "closed"; items: MarketItem[]; partial?: boolean };
 
 export type MapProfile = { name: string | null; logo_url: string | null; shares_out: number | null };
 

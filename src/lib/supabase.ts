@@ -272,7 +272,7 @@ export type MarketSector =
   | 'tech' | 'communication' | 'consumer_disc' | 'consumer_staples' | 'health' | 'financials'
   | 'industrials' | 'energy' | 'materials' | 'utilities' | 'real_estate'
 export type MarketItem = { symbol: string; name: string | null; sector: MarketSector; cap: number; price: number; change_pct: number; logo: string | null }
-export type MarketMapData = { as_of: string; session: 'open' | 'closed'; items: MarketItem[] }
+export type MarketMapData = { as_of: string; session: 'open' | 'closed'; items: MarketItem[]; partial?: boolean }
 
 /** Shared snapshot of the largest US stocks; `null` when the data provider has none. */
 export const fetchMarketMap = () =>

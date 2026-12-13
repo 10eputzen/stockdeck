@@ -4,7 +4,7 @@ import { LOCALE } from "../i18n";
 import type { MarketItem } from "../lib/supabase";
 import { heatLevel } from "../watchlist/heat";
 import { Logo } from "../ui/Logo";
-import { layoutMarket, mapHeight, type Tile } from "./layout";
+import { layoutMarket, mapHeight, tileContent, type Tile } from "./layout";
 
 const pctFmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2, minimumFractionDigits: 2, signDisplay: "exceptZero" });
 const priceFmt = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" });
@@ -76,10 +76,7 @@ function MapTile({ tile: i, onOpen }: { tile: Tile; onOpen: (symbol: string) => 
     height: i.h,
     ...(dir === "flat" ? {} : { ["--heat" as string]: `${Math.round(12 + lvl * 58)}%` }),
   };
-  // Content by size: ticker and change; from 72 x 56 also logo; from 90 x 64 / 140 x 90 larger type and price
-  const text = i.w >= 48 && i.h >= 32;
-  const logo = i.w >= 72 && i.h >= 56;
-  const step = i.w >= 140 && i.h >= 90 ? "l" : i.w >= 90 && i.h >= 64 ? "m" : "s";
+  const { text, tickerOnly, logo, step } = tileContent(i.w, i.h, i.symbol);
   const label = t("market.tile", {
     name: i.name ?? i.symbol,
     symbol: i.symbol,
@@ -89,6 +86,7 @@ function MapTile({ tile: i, onOpen }: { tile: Tile; onOpen: (symbol: string) => 
   });
   return (
     <button className={`mm-tile ${dir} s-${step}`} style={style} onClick={() => onOpen(i.symbol)} title={label} aria-label={label}>
+      {tickerOnly && <span className="mm-sym">{i.symbol}</span>}
       {text && (
         <>
           <span className="mm-head">
