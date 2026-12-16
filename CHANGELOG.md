@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Position charts remember the last chosen range (one setting for all positions) instead of always starting at 1 day.
 - Cost method per portfolio: average cost (default, unchanged) or FIFO, switched in the portfolio menu. It drives cost basis, realized gain and holding period in positions, activity, the history chart and the MCP tools `list_portfolio` and `list_trades`. The tax report always uses FIFO. Needs the migration `20261213010000_portfolio_cost_method` (deploy it first).
 - Market tab: a map of the largest US stocks grouped by sector. Tile size is market cap, colour is today's change, a click opens the detail page. Top 50 or top 100 (top 50 on phones). One shared snapshot refreshed at most every 5 minutes during the US session. Needs the migration `20261213000000_market_snapshot` and the updated `market` function (deploy the migration first). Custom providers can supply `dayChanges` and `shares_out` (see `supabase/functions/_shared/providers/README.md`).
 
