@@ -29,6 +29,7 @@ import {
 } from '../lib/supabase'
 import { dirOf } from '../lib/format'
 import { chartTimes, indexAt } from './chartTime'
+import { loadRange, saveRange } from './chartRange'
 import { asTraded, needsLogScale, splitLabel } from './chartScale'
 
 const RANGES: { r: ChartRange; label: string }[] = [
@@ -116,7 +117,7 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
   useEffect(() => {
     curRef.current = currency
   }, [currency])
-  const [range, setRange] = useState<ChartRange>('1d')
+  const [range, setRange] = useState<ChartRange>(loadRange)
   const [kind, setKind] = useState<'candle' | 'line'>(() => {
     try {
       return localStorage.getItem('stockdeck.chartKind') === 'candle' ? 'candle' : 'line'
@@ -277,7 +278,10 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
     <div className="chartwrap">
       <div className="ranges" role="group" aria-label={t('detail.chartTimeframe')}>
         {RANGES.map((x) => (
-          <button key={x.r} className={x.r === range ? 'active' : ''} aria-pressed={x.r === range} onClick={() => setRange(x.r)}>
+          <button key={x.r} className={x.r === range ? 'active' : ''} aria-pressed={x.r === range} onClick={() => {
+              setRange(x.r)
+              saveRange(x.r)
+            }}>
             {x.label}
           </button>
         ))}
