@@ -43,4 +43,13 @@ describe('DKB holdings', () => {
   it('rejects output in an unknown format', () => {
     expect(() => parsePositions(JSON.stringify({ rows: [] }))).toThrow('unexpected output')
   })
+
+  it('cuts the bank suffix off the ISIN and falls back to the fetch date when the bank sends none', () => {
+    const { positions, skipped } = parsePositions(
+      out([{ isin: 'US0000000005|/DE/A1B2C3', quantity: 3, price: 10, currency: 'EUR', date: null }]),
+      '2026-12-17',
+    )
+    expect(skipped).toEqual([])
+    expect(positions).toEqual([{ isin: 'US0000000005', quantity: 3, price: 10, currency: 'EUR', date: '2026-12-17', acquisitionPrice: null }])
+  })
 })

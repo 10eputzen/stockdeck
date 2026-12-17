@@ -41,3 +41,4 @@ all_events.json
 
 # Local Claude Code settings
 .claude/
+__pycache__/

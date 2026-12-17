@@ -21,17 +21,19 @@ const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/
 
 
 /** Validates the helper's output. Invalid positions are skipped with a fixed reason. */
-export function parsePositions(text: string): { positions: Position[]; skipped: { reason: string }[] } {
+export function parsePositions(text: string, today: string = new Date().toISOString().slice(0, 10)): { positions: Position[]; skipped: { reason: string }[] } {
   const data = JSON.parse(text) as { format?: unknown; positions?: unknown }
   if (data.format !== 'dkb-holdings-v1' || !Array.isArray(data.positions)) throw new Error('unexpected output of the DKB helper')
   const positions: Position[] = []
   const skipped: { reason: string }[] = []
   for (const p of data.positions as Record<string, unknown>[]) {
-    const isin = String(p.isin ?? '').trim().toUpperCase()
+    // DKB reports the ISIN with a suffix like "US0000000001|/DE/123456": only the ISIN is kept
+    const isin = String(p.isin ?? '').split('|')[0].trim().toUpperCase()
     const quantity = toNumber(p.quantity)
     const price = toNumber(p.price)
     const currency = String(p.currency ?? '').trim().toUpperCase()
-    const date = String(p.date ?? '')
+    // the bank often sends no valuation date: the price is then the one of the day of the fetch
+    const date = p.date ? String(p.date) : today
     const acq = p.acquisition_price == null ? null : toNumber(p.acquisition_price)
     if (!ISIN.test(isin)) skipped.push({ reason: 'position without valid ISIN' })
     else if (!(quantity > 0)) skipped.push({ reason: 'position without quantity' })
