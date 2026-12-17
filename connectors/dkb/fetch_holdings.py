@@ -88,9 +88,23 @@ def main():
     with client:
         if client.init_tan_response:
             confirm(client.init_tan_response)
-        accounts = confirm(client.get_sepa_accounts())
-        for account in accounts:
-            holdings = confirm(client.get_holdings(account))
+        # Depots are not among the SEPA accounts: pick the accounts the bank allows holdings queries on
+        from fints.client import FinTSOperations
+        from fints.exceptions import FinTSClientError
+        sepa = confirm(client.get_sepa_accounts())
+        info = client.get_information()
+        candidates = []
+        for a in info.get("accounts", []):
+            if (a.get("supported_operations") or {}).get(FinTSOperations.GET_HOLDINGS):
+                candidates.append(SEPAAccount(iban=a.get("iban"), bic="BYLADEM1001", accountnumber=a.get("account_number"),
+                                              subaccount=a.get("subaccount_number"), blz=DKB_BLZ))
+        print(f"{len(sepa or [])} SEPA accounts, {len(candidates)} accounts allow holdings queries.")
+        for account in candidates or sepa:
+            try:
+                holdings = confirm(client.get_holdings(account))
+            except FinTSClientError:
+                print("One account refused the holdings query, skipping it.")
+                continue
             positions.extend(position(h) for h in holdings or [])
         if not positions:
             # Some banks list the depot not among the SEPA accounts. Ask for the depot number;
