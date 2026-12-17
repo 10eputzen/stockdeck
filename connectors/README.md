@@ -38,11 +38,12 @@ Cash bookings (deposits, withdrawals, interest, taxes without a security) are re
 
 ## Available connectors
 
-Only the connectors below exist, and only Trade Republic is tested and maintained. Every other bank or broker is unsupported: build a connector yourself (see [Adding a bank](#adding-a-bank)), test it with your own account and at your own risk. Banks change their interfaces without notice, so a connector can stop working at any time.
+Only the connectors below exist, and Trade Republic is maintained, DKB was tested once against a real depot. Every other bank or broker is unsupported: build a connector yourself (see [Adding a bank](#adding-a-bank)), test it with your own account and at your own risk. Banks change their interfaces without notice, so a connector can stop working at any time.
 
 | Bank | Id | Bank tool | Notes |
 | --- | --- | --- | --- |
 | Trade Republic | `trade-republic` (`tr`) | [pytr](https://github.com/pytr-org/pytr) (`pipx install pytr`) | Login with phone number and PIN, confirmed in the app. Credentials are never stored (no `--store_credentials`). Pending orders without shares are skipped. IPO allotments need pytr 0.4.11 or newer (until it is on PyPI: `pipx install --force git+https://github.com/pytr-org/pytr`); older versions log `Ignoring unknown event "… IPO Zuteilung"` and leave them out. |
+| DKB | `dkb` | [python-fints](https://github.com/raphaelm/python-fints) (`pip install fints`) | Depot holdings only, no transaction history (FinTS limit). Needs your own FinTS product registration number in `STOCKDECK_FINTS_PRODUCT_ID` (`.env.connect`, never in the repo); a new number can take weeks until the bank accepts it (error 9078 until then). Login name and PIN are typed into the helper, confirmed in the DKB app. Tested once against a real depot. |
 
 ## Adding a bank
 
