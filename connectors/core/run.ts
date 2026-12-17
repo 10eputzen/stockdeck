@@ -3,13 +3,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalize, quantities } from './normalize.ts'
-import type { Connector, FetchOptions, NormalizedTx } from './types.ts'
+import type { Connector, FetchOptions, NormalizedTx, Position } from './types.ts'
 
 export type RunResult = {
   rows: NormalizedTx[]
   /** Reason → count. Reasons never contain row data. */
   skipped: Record<string, number>
   /** Holdings check against the bank, if the connector provided holdings. */
+  /** Holdings of banks without a transaction history. */
+  positions?: Position[]
   mismatches?: { isin: string; computed: number; bank: number }[]
 }
 
@@ -40,6 +42,7 @@ export async function runConnector(c: Connector, fetchOpts: FetchOptions = {}): 
       rows,
       skipped: tally([...parsed.skipped.map((s) => s.reason), ...rejected.map((r) => r.reason)]),
     }
+    if (parsed.positions) result.positions = parsed.positions
     if (parsed.holdings) {
       const computed = quantities(rows)
       const isins = new Set([...computed.keys(), ...parsed.holdings.keys()])

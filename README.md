@@ -21,7 +21,7 @@ The UI is available in English and German (browser language by default, switchab
 - Portfolios with transactions, CSV import (Parqet export or a simple format), valuation in EUR
 - Activity history with realized gains per sale
 - Tax report: realized gains and losses per year, portfolio and asset class (FIFO), CSV and PDF export
-- Local bank connectors for your own accounts, personal use only: Trade Republic (uploads your transactions into your instance) and DKB (reads your depot holdings)
+- Local bank connectors for your own accounts, personal use only: Trade Republic (imports your transactions) and DKB (checks your holdings against your portfolio)
 - Web push alerts: price above/below, daily move, take-profit and stop rules
 - Shared watchlists: invite people by email, everyone can edit
 - MCP server so Claude and other assistants can read and edit the watchlist and portfolio
@@ -176,7 +176,7 @@ npm run lint && npx tsc -b && npm test && npm run build
 
 `npm run connect -- tr --upload` reads your Trade Republic transactions on your own computer and uploads them into your instance. You log in inside the bank tool yourself, and credentials are never stored. Only date, type, ISIN, quantity, amount, currency, fees and taxes are kept. IBANs, names, counterparties and payment references are dropped, and nothing goes to third parties.
 
-**Supported banks:** Trade Republic is tested and maintained (transactions, upload). DKB reads the current depot holdings over FinTS; it was tested once against a real depot and does not upload or compare anything yet. Other banks and brokers are not supported. If you want one, build a connector yourself from the template and try it with your own account; see [Adding a bank](connectors/README.md#adding-a-bank). Pull requests are welcome, but there is no promise that a connector keeps working when a bank changes its interface.
+**Supported banks:** Trade Republic is tested and maintained (transactions, upload). DKB reads the current depot holdings over FinTS and compares them with your portfolio (read-only, nothing is uploaded); it was tested once against a real depot. Other banks and brokers are not supported. If you want one, build a connector yourself from the template and try it with your own account; see [Adding a bank](connectors/README.md#adding-a-bank). Pull requests are welcome, but there is no promise that a connector keeps working when a bank changes its interface.
 
 **Personal use only:** connectors may use unofficial interfaces that no bank endorses. Use them only for your own accounts and at your own risk. Details, options and how to add a bank: [connectors/README.md](connectors/README.md).
 

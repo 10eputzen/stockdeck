@@ -1,5 +1,6 @@
 // DKB depot via FinTS, using python-fints (https://github.com/raphaelm/python-fints).
-// FinTS gives DKB depot holdings only, no transaction history.
+// FinTS gives DKB depot holdings only, no transaction history. The CLI compares them with the
+// stockdeck portfolio of the same name (read-only, see core/reconcile.ts).
 //
 // FinTS needs a product registration number from the German banking industry (Die Deutsche
 // Kreditwirtschaft). It is personal: every user registers their own at
@@ -37,8 +38,18 @@ export function parsePositions(text: string, today: string = new Date().toISOStr
     const acq = p.acquisition_price == null ? null : toNumber(p.acquisition_price)
     if (!ISIN.test(isin)) skipped.push({ reason: 'position without valid ISIN' })
     else if (!(quantity > 0)) skipped.push({ reason: 'position without quantity' })
-    else if (!(price > 0) || !/^[A-Z]{3}$/.test(currency) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) skipped.push({ reason: 'position without price' })
-    else positions.push({ isin, quantity, price, currency, date, acquisitionPrice: acq != null && acq > 0 ? acq : null })
+    else {
+      // a holding without a usable price is still a holding: it is kept for the quantity check
+      const priced = price > 0 && /^[A-Z]{3}$/.test(currency) && /^\d{4}-\d{2}-\d{2}$/.test(date)
+      positions.push({
+        isin,
+        quantity,
+        price: priced ? price : null,
+        currency: priced ? currency : '',
+        date: priced ? date : today,
+        acquisitionPrice: acq != null && acq > 0 ? acq : null,
+      })
+    }
   }
   return { positions, skipped }
 }
@@ -73,7 +84,7 @@ export function dkb(opts: { env?: Record<string, string | undefined> } = {}): Co
     },
     async parse(tmpDir): Promise<ParseOutput> {
       const { positions, skipped } = parsePositions(await readFile(join(tmpDir, OUT_FILE), 'utf8'))
-      return { rows: [], skipped, holdings: new Map(positions.map((p) => [p.isin, p.quantity])), positions }
+      return { rows: [], skipped, positions }
     },
   }
 }

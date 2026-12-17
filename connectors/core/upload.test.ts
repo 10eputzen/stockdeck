@@ -1,7 +1,7 @@
 // All data in this file is made up.
 import { describe, expect, it, vi } from 'vitest'
 import { normalize } from './normalize.ts'
-import { daysSince, lastImportDate, upload } from './upload.ts'
+import { daysSince, lastImportDate, listPositions, upload } from './upload.ts'
 
 const { rows } = normalize('demo-bank', [
   { date: '2026-01-11', type: 'buy', isin: 'US0000000001', quantity: 2, amount: 200, fees: 1, iban: 'DE00123456780000000000' },
@@ -65,5 +65,28 @@ describe('delta import', () => {
   it('covers the days since the last import plus a week', () => {
     expect(daysSince('2026-03-01', new Date('2026-03-11T12:00:00Z'))).toBe(18)
     expect(daysSince('2026-03-11', new Date('2026-03-11T00:00:00Z'))).toBe(8)
+  })
+})
+
+describe('listPositions (#66)', () => {
+  it('maps position fields and asks list_portfolio for the portfolio', async () => {
+    const f = mockFetch({ portfolios: [{ positions: [{ symbol: 'ABC', isin: 'US0000000001', name: 'Example Corp', quantity: 3, price: 9 }, { symbol: 'NOI', isin: null, quantity: 1 }] }] })
+    const r = await listPositions(target, f as unknown as typeof fetch)
+    expect(r).toEqual([
+      { isin: 'US0000000001', symbol: 'ABC', name: 'Example Corp', quantity: 3 },
+      { isin: null, symbol: 'NOI', name: null, quantity: 1 },
+    ])
+    const body = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body))
+    expect(body.params).toEqual({ name: 'list_portfolio', arguments: { portfolio: 'Demo' } })
+  })
+
+  it('fails with a clear message for an unknown portfolio', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 0, result: { isError: true, content: [{ text: 'x' }] } }), { status: 200 }))
+    await expect(listPositions(target, f as unknown as typeof fetch)).rejects.toThrow('Portfolio "Demo" not found in stockdeck')
+  })
+
+  it('fails when the server does not send ISINs yet', async () => {
+    const f = mockFetch({ portfolios: [{ positions: [{ symbol: 'ABC', quantity: 3 }] }] })
+    await expect(listPositions(target, f as unknown as typeof fetch)).rejects.toThrow('does not send ISINs yet')
   })
 })

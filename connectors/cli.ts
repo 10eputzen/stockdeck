@@ -10,7 +10,9 @@ import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { countByType, toCsv } from './core/normalize.ts'
 import { runConnector } from './core/run.ts'
-import { daysSince, importable, lastImportDate, upload } from './core/upload.ts'
+import { formatReconcile } from './core/report.ts'
+import { reconcile, type BookPosition } from './core/reconcile.ts'
+import { daysSince, importable, lastImportDate, listPositions, upload } from './core/upload.ts'
 import { CONNECTORS, findConnector } from './registry.ts'
 
 const NOTICE = `
@@ -70,6 +72,19 @@ async function main() {
     throw new Error('--upload needs STOCKDECK_MCP_URL and STOCKDECK_API_KEY (environment or .env.connect).')
   }
 
+  // Banks that report holdings only (no transactions) are compared with the stockdeck portfolio, read-only
+  const holdingsOnly = connector.id === 'dkb'
+  if (holdingsOnly && values.upload) {
+    throw new Error('DKB delivers holdings only; nothing to upload. Run without --upload to compare with stockdeck.')
+  }
+  const compare =
+    holdingsOnly && env.STOCKDECK_MCP_URL && env.STOCKDECK_API_KEY
+      ? { url: env.STOCKDECK_MCP_URL, apiKey: env.STOCKDECK_API_KEY, portfolio: values.portfolio ?? connector.name }
+      : null
+  // Fails early on a wrong key or portfolio name, before the bank login
+  let book: BookPosition[] = []
+  if (compare) book = await listPositions(compare)
+
   console.log(NOTICE)
   for (const w of (await connector.preflight?.()) ?? []) console.warn(`Warning: ${w}`)
   console.log(`${connector.name}: ${connector.loginHint}\n`)
@@ -86,6 +101,18 @@ async function main() {
   }
 
   const result = await runConnector(connector, { sinceDays })
+  if (result.positions) {
+    console.log(`\n${result.positions.length} positions read.`)
+    if (Object.keys(result.skipped).length) console.log('Skipped:', result.skipped)
+    if (compare) {
+      const rows = reconcile(result.positions, book)
+      console.log(formatReconcile(rows, connector.name, compare.portfolio, new URL(compare.url).host))
+    } else {
+      for (const p of result.positions) console.log(`  ${p.isin}  ${p.quantity}${p.price != null ? `  ${p.price} ${p.currency}` : ''}`)
+      console.log('Set STOCKDECK_MCP_URL and STOCKDECK_API_KEY to compare them with your stockdeck portfolio.')
+    }
+    return
+  }
   console.log(`\n${result.rows.length} transactions read:`, countByType(result.rows))
   if (Object.keys(result.skipped).length) console.log('Skipped:', result.skipped)
   if (result.mismatches) {

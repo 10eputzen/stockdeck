@@ -17,7 +17,7 @@ export const PORTFOLIO_TOOLS = [
   {
     name: "list_portfolio",
     description:
-      "Depots mit offenen Positionen, bewertet in EUR (Durchschnittskosten wie Parqet, EZB-Tageskurse): Stück, Einstand, Kurs, Wert, Gewinn/Verlust absolut und in %, Tagesänderung, Anteil, Kaufdatum (opened). Prozentwerte als Prozent (12.3 = 12,3 %).",
+      "Depots mit offenen Positionen, bewertet in EUR (Durchschnittskosten wie Parqet, EZB-Tageskurse): Stück, ISIN, Einstand, Kurs, Wert, Gewinn/Verlust absolut und in %, Tagesänderung, Anteil, Kaufdatum (opened). Prozentwerte als Prozent (12.3 = 12,3 %).",
     inputSchema: {
       type: "object",
       properties: { portfolio: { type: "string", description: "Depot-Name oder -ID; leer = alle Depots" } },
