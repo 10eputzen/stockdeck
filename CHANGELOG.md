@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- iOS home-screen app (iOS 26+): the blur over the status bar and the top of the page is gone. A solid bar at the top replaces it, only in the installed app on iOS.
+
 ### Added
 
 - DKB connector (`npm run connect -- dkb`): reads your depot holdings over FinTS on your own computer. Needs your own FinTS product registration number (see `connectors/README.md`). Holdings only, nothing is uploaded yet.
