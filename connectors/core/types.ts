@@ -44,8 +44,8 @@ export type Candidate = {
 export type Position = {
   isin: string
   quantity: number
-  /** Current market price per unit, in `currency`. */
-  price: number
+  /** Current market price per unit, in `currency`. Null when the bank sends none (some bonds, delisted securities). */
+  price: number | null
   currency: string
   /** Date of the market price, YYYY-MM-DD. */
   date: string

@@ -117,6 +117,7 @@ export async function portfolioOverview(db: SupabaseClient, admin: SupabaseClien
       totals: { value: round(t.value), cost: round(t.cost), gain: round(t.gain), gain_pct: pct(t.gain_pct), day: round(t.day), day_pct: pct(t.day_pct) },
       positions: rows.map((r) => ({
         symbol: r.symbol,
+        isin: r.isin,
         name: r.name,
         quantity: r.quantity,
         avg_cost_eur: r.quantity > 0 ? round(r.cost / r.quantity) : null,

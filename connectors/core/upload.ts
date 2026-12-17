@@ -1,3 +1,4 @@
+import type { BookPosition } from './reconcile.ts'
 import { toStockdeck, type StockdeckTx } from './toStockdeck.ts'
 import type { NormalizedTx } from './types.ts'
 
@@ -61,6 +62,25 @@ export async function lastImportDate(target: UploadTarget, fetchImpl: typeof fet
   const txs = (r.structuredContent?.transactions ?? []) as { date?: unknown }[]
   const d = String(txs[0]?.date ?? '')
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null
+}
+
+/**
+ * Positions of one portfolio with their ISIN, for the holdings check. Read-only.
+ * Fails early on an unknown portfolio or a server that does not send ISINs yet.
+ */
+export async function listPositions(target: UploadTarget, fetchImpl: typeof fetch = fetch): Promise<BookPosition[]> {
+  assertTarget(target)
+  const r = await callTool(target, fetchImpl, 0, 'list_portfolio', { portfolio: target.portfolio })
+  if (r.isError) throw new Error(`Portfolio "${target.portfolio}" not found in stockdeck. Use --portfolio "<name>".`)
+  const pf = ((r.structuredContent?.portfolios ?? []) as { positions?: Record<string, unknown>[] }[])[0]
+  const raw = pf?.positions ?? []
+  if (raw.length && !raw.some((p) => 'isin' in p)) throw new Error('Your stockdeck instance does not send ISINs yet. Deploy the updated mcp function.')
+  return raw.map((p) => ({
+    isin: typeof p.isin === 'string' && p.isin ? p.isin : null,
+    symbol: String(p.symbol ?? ''),
+    name: typeof p.name === 'string' ? p.name : null,
+    quantity: Number(p.quantity) || 0,
+  }))
 }
 
 /** Days to fetch so that everything since `last` is covered, plus a safety margin of a week. */

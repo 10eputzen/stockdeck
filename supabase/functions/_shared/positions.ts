@@ -30,6 +30,8 @@ export type Holding = {
   portfolio_id: string;
   symbol: string;
   name: string | null;
+  /** Letzte ISIN der Buchungen dieses Symbols (nach einem ISIN-Wechsel die neue) */
+  isin: string | null;
   currency: string;
   quantity: number;
   /** Einstand in EUR inkl. Kaufgebühren */
@@ -112,10 +114,12 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
     const key = `${t.portfolio_id}|${t.symbol}`;
     let h = map.get(key);
     if (!h) {
-      h = { portfolio_id: t.portfolio_id, symbol: t.symbol, name: t.name ?? null, currency: t.currency, quantity: 0, cost: 0, realized: 0, dividends: 0, opened: null };
+      h = { portfolio_id: t.portfolio_id, symbol: t.symbol, name: t.name ?? null, isin: null, currency: t.currency, quantity: 0, cost: 0, realized: 0, dividends: 0, opened: null };
       map.set(key, h);
     }
     if (t.name) h.name = t.name;
+    // Ausbuchungen tragen bei einem ISIN-Wechsel die alte ISIN und kommen am selben Tag nach der Einbuchung
+    if (t.isin && t.type !== "transfer_out") h.isin = t.isin;
     const fifo = methods?.[t.portfolio_id] === "fifo";
     let book = lots.get(key);
     if (fifo && !book) lots.set(key, (book = []));
