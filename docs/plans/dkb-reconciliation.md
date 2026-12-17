@@ -90,8 +90,8 @@ After `runConnector()`, when the result carries positions (connectors without tr
 2. With target values: `listPositions()` **before** the bank login (fails early on a wrong key or portfolio name, like the upload target check today), then `reconcile()`, then print:
 
 ```
-Compared 24 DKB positions with portfolio "DKB" on <host>:
-  21 match
+Compared 12 DKB positions with portfolio "DKB" on <host>:
+  9 match
   Quantity differs (bank vs. stockdeck):
     US0000000001  ABC  Example Corp     33 vs. 30
   Only at the bank (missing in stockdeck):
