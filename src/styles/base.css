@@ -18,6 +18,16 @@
 html { scrollbar-gutter: stable; }
 /* Fokusrahmen nur bei Tastaturbedienung */
 button:focus:not(:focus-visible), [role='button']:focus:not(:focus-visible) { outline: none; }
+/* iOS 26+ Home-Screen-App: feste deckende Leiste oben nimmt der Statusleiste die Unschärfe (WebKit sucht dort ein festes Element als Farbquelle) */
+#ios-top { display: none; }
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    #ios-top {
+      display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 70; pointer-events: none;
+      height: calc(16px + env(safe-area-inset-top)); background-color: var(--bg);
+    }
+  }
+}
 body { margin: 0; background: var(--bg); color: var(--text); }
 button { font: inherit; cursor: pointer; }
 h1 { font-size: 1.4rem; margin: 0; }
