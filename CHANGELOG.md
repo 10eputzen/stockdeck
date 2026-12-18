@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Portfolio history: the gain of the chosen range no longer counts a sale's realized result as profit. Selling a position at a loss showed up as a gain of the same size (and a sale at a profit as a loss); now a sale leaves the range's gain unchanged.
+- Portfolio history: positions without any price data (for example delisted stocks) are left out on every day, as in the overview. Before, they counted at cost and dropped out only on the last day, so value and cost fell at the end of the chart.
 - iOS home-screen app (iOS 26+): the blur over the status bar and the top of the page is gone. A solid bar at the top replaces it, only in the installed app on iOS.
 
 ### Added

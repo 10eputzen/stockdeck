@@ -5,7 +5,8 @@ import { holdings, toEur, type CostMethods, type FxRates, type Tx } from '../../
 /** Schlusskurse eines Symbols, aufsteigend nach Datum (YYYY-MM-DD). */
 export type Closes = { date: string; close: number }[]
 
-export type HistPoint = { date: string; value: number; invested: number }
+/** `realized`: bis zu diesem Tag aufgelaufene realisierte Gewinne/Verluste (inkl. Gebühren), für den Zeitraumgewinn. */
+export type HistPoint = { date: string; value: number; invested: number; realized: number }
 
 export type HistRange = '1mo' | '6mo' | '1y' | 'max'
 
@@ -41,8 +42,9 @@ function splitFactor(splits: Split[], date: string) {
 /**
  * Wert (Menge × Schlusskurs, in EUR zum heutigen EZB-Kurs) und Einstand (in EUR, je Depot Durchschnittskosten oder FIFO)
  * für jeden Tag in `dates`. Fehlt für einen Tag noch ein Kurs, zählt die Position mit ihrem Einstand,
- * damit die Kurve nicht auf null fällt. `live` ersetzt am letzten Tag den Schlusskurs durch den aktuellen Kurs,
- * so endet die Kurve beim selben Wert wie die Übersicht.
+ * damit die Kurve nicht auf null fällt. Werte ganz ohne Kursdaten und Live-Kurs fehlen an allen Tagen, wie in der Übersicht;
+ * sonst fielen Wert und Einstand am letzten Tag um ihren Einstand. `live` ersetzt am letzten Tag den
+ * Schlusskurs durch den aktuellen Kurs, so endet die Kurve beim selben Wert wie die Übersicht.
  */
 export function buildHistory(
   txs: Tx[],
@@ -77,7 +79,9 @@ export function buildHistory(
     if (n === 0) continue
     let value = 0
     let invested = 0
+    let realized = 0
     for (const h of holdings(sorted.slice(0, n), fx, undefined, methods)) {
+      if (Number.isFinite(h.realized)) realized += h.realized
       if (h.quantity < EPS || !Number.isFinite(h.cost)) continue
       let v: number
       if (live && date === last) {
@@ -86,14 +90,17 @@ export function buildHistory(
         if (!q) continue
         v = toEur(h.quantity * q.price, q.currency ?? 'USD', fx)
       } else {
-        const adj = closes[h.symbol] ? closeAt(closes[h.symbol], date) : null
+        // Ohne Kursdaten und ohne Live-Kurs bewertet auch die Übersicht nicht; mit Live-Kurs (z. B. Chart-Abruf
+        // gescheitert) gilt weiter der Einstand, sonst spränge die Kurve am letzten Tag um den ganzen Wert
+        if (!closes[h.symbol]?.length && !live?.[h.symbol]) continue
+        const adj = closeAt(closes[h.symbol], date)
         v = adj == null ? h.cost : toEur(h.quantity * adj * splitFactor(splits.get(h.symbol) ?? [], date), currencyOf(h.symbol, h.currency), fx)
       }
       if (!Number.isFinite(v)) continue
       value += v
       invested += h.cost
     }
-    out.push({ date, value, invested })
+    out.push({ date, value, invested, realized })
   }
   return out
 }
@@ -118,7 +125,11 @@ export function rangeStart(range: HistRange, today: string, first: string): stri
   return s < first ? first : s
 }
 
-/** Ausschnitt eines Zeitraums; der Gewinn darin ist die Wertänderung abzüglich neu investierten Geldes. */
+/**
+ * Ausschnitt eines Zeitraums; der Gewinn darin ist die Wertänderung abzüglich des netto eingezahlten Geldes.
+ * Ein Verkauf mindert den Einstand um die Kosten der Stücke, das Depot verlässt aber der Erlös:
+ * netto eingezahlt = Änderung des Einstands minus realisierter Gewinn.
+ */
 export function slice(points: HistPoint[], from: string) {
   const i = points.findIndex((p) => p.date >= from)
   // Der Tag vor dem Zeitraum dient als Basis, sonst fehlt die Bewegung des ersten Tages
@@ -126,9 +137,10 @@ export function slice(points: HistPoint[], from: string) {
   const a = pts[0]
   const b = pts[pts.length - 1]
   if (!a || !b) return { points: pts, gain: null, gainPct: null }
-  const gain = b.value - a.value - (b.invested - a.invested)
+  const netIn = b.invested - a.invested - (b.realized - a.realized)
+  const gain = b.value - a.value - netIn
   // Bezugsgröße: Startwert plus neu eingezahltes Kapital (einfache Näherung ohne Zeitgewichtung)
-  const basis = a.value + Math.max(0, b.invested - a.invested)
+  const basis = a.value + Math.max(0, netIn)
   return { points: pts, gain, gainPct: basis > 0 ? gain / basis : null }
 }
 
