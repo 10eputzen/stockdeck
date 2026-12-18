@@ -1,11 +1,15 @@
 // Depotverlauf: Wert und Einstand je Tag aus Transaktionen und historischen Schlusskursen.
 // Reine Rechnung ohne Netz, damit sie testbar bleibt; das Laden steckt in useHistory.ts.
-import { holdings, toEur, type CostMethods, type FxRates, type Tx } from '../../supabase/functions/_shared/positions.ts'
+import { holdings, replay, toEur, type CostMethods, type FxRates, type Tx } from '../../supabase/functions/_shared/positions.ts'
 
 /** Schlusskurse eines Symbols, aufsteigend nach Datum (YYYY-MM-DD). */
 export type Closes = { date: string; close: number }[]
 
-/** `realized`: bis zu diesem Tag aufgelaufene realisierte Gewinne/Verluste (inkl. Gebühren), für den Zeitraumgewinn. */
+/**
+ * `realized`: bis zu diesem Tag aufgelaufene realisierte Gewinne/Verluste (inkl. Gebühren) plus die Bewertungsdifferenz
+ * von Umbuchungen (Kurswert minus Einstand), für den Zeitraumgewinn. Umbuchungen zählen so wie Ein- und Auszahlungen
+ * zum Kurswert und nicht als Gewinn oder Verlust.
+ */
 export type HistPoint = { date: string; value: number; invested: number; realized: number }
 
 export type HistRange = '1mo' | '6mo' | '1y' | 'max'
@@ -71,15 +75,32 @@ export function buildHistory(
     list.push({ date: t.date, factor: t.quantity })
     splits.set(t.symbol, list)
   }
+  // Umbuchungen: ein- oder ausgebuchte Stücke verlassen bzw. betreten das Depot zum Kurswert, der Einstand wandert aber
+  // mit. Ohne Ausgleich zählte der Unterschied im Zeitraum als Gewinn oder Verlust (Wert und Einstand ändern sich ungleich).
+  const shifts: { date: string; amount: number }[] = []
+  replay(sorted, fx, undefined, (e) => {
+    const t = e.tx
+    if (t.type !== 'transfer_in' && t.type !== 'transfer_out') return
+    const cost = t.type === 'transfer_in' ? toEur(t.quantity * t.price + t.fees + Math.max(0, t.taxes), t.currency, fx, t.fx_rate) : e.cost_basis
+    const adj = closes[t.symbol] ? closeAt(closes[t.symbol], t.date) : null
+    if (cost == null || adj == null || !(t.quantity > 0)) return
+    const mv = toEur(t.quantity * adj * splitFactor(splits.get(t.symbol) ?? [], t.date), currencyOf(t.symbol, t.currency), fx)
+    if (!Number.isFinite(mv) || !Number.isFinite(cost)) return
+    shifts.push({ date: t.date, amount: t.type === 'transfer_out' ? mv - cost : cost - mv })
+  }, methods)
+  shifts.sort((a, b) => a.date.localeCompare(b.date))
+  let shifted = 0
+  let k = 0
   const last = dates[dates.length - 1]
   const out: HistPoint[] = []
   let n = 0
   for (const date of dates) {
     while (n < sorted.length && sorted[n].date <= date) n++
+    while (k < shifts.length && shifts[k].date <= date) shifted += shifts[k++].amount
     if (n === 0) continue
     let value = 0
     let invested = 0
-    let realized = 0
+    let realized = shifted
     for (const h of holdings(sorted.slice(0, n), fx, undefined, methods)) {
       if (Number.isFinite(h.realized)) realized += h.realized
       if (h.quantity < EPS || !Number.isFinite(h.cost)) continue
@@ -148,6 +169,15 @@ export function slice(points: HistPoint[], from: string) {
 export function neededRanges(first: string, today: string): ('1y' | '5y' | 'max')[] {
   const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 864e5
   return days <= 360 ? ['1y'] : days <= 5 * 365 ? ['1y', '5y'] : ['1y', '5y', 'max']
+}
+
+type Bars = { bars: { t: number; c: number }[]; splits?: { t: number; factor: number }[] }
+
+/** Älteren Block Tageskerzen vor eine Tagesreihe setzen (nur Kerzen vor deren Beginn, Splits aus beiden). */
+export function prependBars<T extends Bars>(daily: T, older: Bars): T {
+  if (!older.bars.length) return daily
+  const start = daily.bars[0]?.t ?? Infinity
+  return { ...daily, bars: [...older.bars.filter((b) => b.t < start), ...daily.bars], splits: [...(older.splits ?? []), ...(daily.splits ?? [])] }
 }
 
 /**

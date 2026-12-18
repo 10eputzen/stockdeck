@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { readCache, writeCache } from '../lib/cache'
 import { fetchChart, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
-import { buildHistory, mergeCloses, neededRanges, tradingDays, type Closes, type HistPoint, type Split } from './history'
+import { buildHistory, mergeCloses, neededRanges, prependBars, tradingDays, type Closes, type HistPoint, type Split } from './history'
 
 /** Kursdaten je Symbol: Datum und Kurs als Spalten (kompakt), Kurswährung und Splits laut Yahoo. */
 type Series = { d: string[]; c: number[]; cur?: string | null; sp?: Split[] }
 /** Einmal pro Tag geladen; Symbole ohne Daten stehen mit leeren Spalten drin, damit sie nicht bei jedem Besuch neu laden. */
-type Stored = { v: 2; day: string; first: string; series: Record<string, Series> }
+type Stored = { v: 3; day: string; first: string; series: Record<string, Series> }
 
 const PARALLEL = 6
 
@@ -24,16 +24,27 @@ async function pool<T>(items: T[], run: (item: T) => Promise<void>) {
   )
 }
 
-async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[]): Promise<Series | null> {
-  const sets = (await Promise.all(ranges.map((r) => fetchChart(symbol, r).catch(() => null)))).filter((s) => s != null)
-  if (!sets.length) return null
-  const merged = mergeCloses(sets)
+/** Beginn des Nachlade-Blocks vor dem Jahr Tagesdaten: auf den Tag gerundet, damit der Server-Cache greift. */
+const olderBefore = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000 - 360 * 86400
+
+async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[], day: string): Promise<Series | null> {
+  // Reicht die Historie über ein Jahr zurück, zusätzlich zwei Jahre Tageskurse davor: sonst stammt der Ausgangspunkt
+  // von „1J“ (der Tag vor dem Zeitraum) aus Wochenkerzen, also aus einem Schlusskurs Tage später.
+  const [sets, older] = await Promise.all([
+    Promise.all(ranges.map((r) => fetchChart(symbol, r).catch(() => null))),
+    ranges.length > 1 ? fetchChart(symbol, '1y', olderBefore(day)).catch(() => null) : null,
+  ])
+  const got = sets.filter((s) => s != null)
+  if (!got.length) return null
+  if (sets[0] && older) sets[0] = prependBars(sets[0], older)
+  const all = sets.filter((s) => s != null)
+  const merged = mergeCloses(all)
   // Splits aus allen Zeiträumen (gleicher Tag nur einmal); ältere Edge Functions liefern keine
-  const withSplits = sets.filter((s) => Array.isArray(s.splits))
+  const withSplits = all.filter((s) => Array.isArray(s.splits))
   const sp = withSplits.length
     ? [...new Map(withSplits.flatMap((s) => s.splits!).map((x) => [isoDay(x.t), { date: isoDay(x.t), factor: x.factor }])).values()]
     : undefined
-  return { d: merged.map((c) => c.date), c: merged.map((c) => c.close), cur: sets.find((s) => s.currency)?.currency ?? null, sp }
+  return { d: merged.map((c) => c.date), c: merged.map((c) => c.close), cur: all.find((s) => s.currency)?.currency ?? null, sp }
 }
 
 /**
@@ -54,7 +65,7 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
     if (!first || !symbolKey) return
     const day = today()
     const stored = readCache<Stored>(key)
-    const fresh = stored && stored.v === 2 && stored.day === day && stored.first <= first ? stored.series : {}
+    const fresh = stored && stored.v === 3 && stored.day === day && stored.first <= first ? stored.series : {}
     const missing = symbolKey.split(',').filter((s) => !fresh[s])
     if (!missing.length) return
     let cancelled = false
@@ -64,12 +75,12 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
     const got: Record<string, Series> = { ...fresh }
     let errors = 0
     pool(missing, async (symbol) => {
-      const s = await loadSeries(symbol, ranges)
+      const s = await loadSeries(symbol, ranges, day)
       if (!s) errors++
       got[symbol] = s ?? { d: [], c: [] }
     }).then(() => {
       if (cancelled) return
-      writeCache(key, { v: 2, day, first, series: got } satisfies Stored)
+      writeCache(key, { v: 3, day, first, series: got } satisfies Stored)
       setSeries(got)
       setFailed(errors === missing.length)
       setLoading(false)

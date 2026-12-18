@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tx } from '../../supabase/functions/_shared/positions.ts'
-import { buildHistory, closeAt, mergeCloses, neededRanges, rangeStart, slice, thin, tradingDays } from './history'
+import { buildHistory, closeAt, mergeCloses, neededRanges, prependBars, rangeStart, slice, thin, tradingDays } from './history'
 
 const tx = (p: Partial<Tx>): Tx => ({ portfolio_id: 'p', symbol: 'AAA', type: 'buy', date: '2026-01-02', quantity: 1, price: 10, currency: 'EUR', fees: 0, taxes: 0, ...p })
 const eur = () => 'EUR'
@@ -101,6 +101,21 @@ describe('Zeiträume', () => {
     expect(s.gainPct).toBeCloseTo(20 / 200)
     expect(slice(pts, '2027-01-01')).toEqual({ points: [], gain: null, gainPct: null })
   })
+  it('zählt eine Ausbuchung zum Kurswert, nicht als Verlust', () => {
+    // 10 zu 10 gekauft, auf 20 gestiegen, dann ohne Gegenbuchung ausgebucht (anderes Depot): vorher −100 im Zeitraum
+    const txs = [tx({ quantity: 10, price: 10 }), tx({ type: 'transfer_out', date: '2026-01-06', quantity: 10, price: 0 })]
+    const c = { AAA: [{ date: '2026-01-02', close: 10 }, { date: '2026-01-05', close: 20 }, { date: '2026-01-06', close: 20 }] }
+    const pts = buildHistory(txs, c, { EUR: 1 }, eur, ['2026-01-02', '2026-01-05', '2026-01-06'])
+    expect(slice(pts, '2026-01-06').gain).toBeCloseTo(0)
+    expect(slice(pts, '2026-01-02').gain).toBeCloseTo(100)
+  })
+  it('zählt eine Einbuchung zum Kurswert, nicht als Gewinn', () => {
+    // Einbuchung mit altem Einstand 50, Kurswert 200: kein Gewinn am Tag der Einbuchung
+    const txs = [tx({ quantity: 1, price: 100 }), tx({ symbol: 'BBB', type: 'transfer_in', date: '2026-01-05', quantity: 10, price: 5 })]
+    const c = { AAA: [{ date: '2026-01-02', close: 100 }], BBB: [{ date: '2026-01-05', close: 20 }] }
+    const pts = buildHistory(txs, c, { EUR: 1 }, eur, ['2026-01-02', '2026-01-05'])
+    expect(slice(pts, '2026-01-05').gain).toBeCloseTo(0)
+  })
   it('zählt einen Verlustverkauf nicht als Gewinn', () => {
     // 1000 investiert, auf 400 gefallen, dann verkauft: Einstand −1000, Wert −400, realisiert −600.
     // Der Verkauf selbst ändert den Gewinn nicht; vorher zeigte der Zeitraum +600.
@@ -118,6 +133,27 @@ describe('Zeiträume', () => {
   it('tradingDays enthält Start und heute', () => {
     const d = tradingDays({ A: [{ date: '2026-01-02', close: 1 }, { date: '2026-01-09', close: 1 }] }, '2026-01-05', '2026-01-10')
     expect(d).toEqual(['2026-01-05', '2026-01-09', '2026-01-10'])
+  })
+})
+
+describe('prependBars', () => {
+  it('setzt ältere Tageskerzen davor, ohne Überlappung doppelt zu zählen', () => {
+    const daily = { bars: [{ t: 300, c: 3 }, { t: 400, c: 4 }], splits: [{ t: 350, factor: 2 }], gmtoffset: 0 }
+    const older = { bars: [{ t: 100, c: 1 }, { t: 200, c: 2 }, { t: 300, c: 9 }], splits: [{ t: 150, factor: 3 }] }
+    const r = prependBars(daily, older)
+    expect(r.bars.map((b) => b.c)).toEqual([1, 2, 3, 4])
+    expect(r.splits).toHaveLength(2)
+    expect(r.gmtoffset).toBe(0)
+    expect(prependBars(daily, { bars: [] })).toBe(daily)
+  })
+  it('1J: der Tag vor dem Zeitraum nutzt einen Tages- statt Wochenkurs', () => {
+    // Ohne den älteren Block käme der Tag vor dem Jahr aus der Wochenkerze (Schluss zwei Tage später: 120 statt 100)
+    const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 1000
+    const daily = { bars: [{ t: day('2025-12-18'), c: 110 }], gmtoffset: 0 }
+    const older = { bars: [{ t: day('2025-12-17'), c: 100 }] }
+    const weekly = { bars: [{ t: day('2025-12-15'), c: 120 }, { t: day('2025-12-22'), c: 130 }], gmtoffset: 0 }
+    expect(closeAt(mergeCloses([daily, weekly]), '2025-12-17')).toBe(120)
+    expect(closeAt(mergeCloses([prependBars(daily, older), weekly]), '2025-12-17')).toBe(100)
   })
 })
 
