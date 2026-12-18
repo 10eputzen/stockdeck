@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Portfolio history: the gain of the chosen range no longer counts a sale's realized result as profit. Selling a position at a loss showed up as a gain of the same size (and a sale at a profit as a loss); now a sale leaves the range's gain unchanged.
 - Portfolio history: positions without any price data (for example delisted stocks) are left out on every day, as in the overview. Before, they counted at cost and dropped out only on the last day, so value and cost fell at the end of the chart.
+- Portfolio history, 1 year range: the starting point used a weekly close from a few days later instead of the daily close, which could shift the range's result by several percent. Histories longer than a year now load two more years of daily prices.
+- Portfolio history: transfers between portfolios or to an untracked depot count at market value, like a deposit or withdrawal. Before, a transfer out showed the position's unrealized gain as a loss (and a transfer in as a gain). The MCP tool `list_trades` now reports `cost_basis` for transfers out.
 - iOS home-screen app (iOS 26+): the blur over the status bar and the top of the page is gone. A solid bar at the top replaces it, only in the installed app on iOS.
 
 ### Added

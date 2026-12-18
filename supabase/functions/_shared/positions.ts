@@ -169,7 +169,10 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
         // Ausbuchung: Einstand anteilig mit hinaus, kein realisierter Gewinn
         if (h.quantity < EPS) break;
         const part = Math.min(t.quantity, h.quantity);
-        h.cost -= book ? takeLots(book, part).out.reduce((s, l) => s + l.cost_eur, 0) : (h.cost / h.quantity) * part;
+        const moved = book ? takeLots(book, part).out.reduce((s, l) => s + l.cost_eur, 0) : (h.cost / h.quantity) * part;
+        h.cost -= moved;
+        // Einstand der ausgebuchten Stücke (der Depotverlauf bewertet Umbuchungen damit)
+        ev.cost_basis = moved;
         ev.held_days = daysBetween(h.opened, t.date);
         h.quantity -= part;
         reduceToday(h, part);
