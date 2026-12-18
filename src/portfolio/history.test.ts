@@ -30,9 +30,9 @@ describe('buildHistory', () => {
     const txs = [tx({ quantity: 10 }), tx({ date: '2026-01-05', quantity: 5, price: 12 }), tx({ type: 'sell', date: '2026-01-06', quantity: 15, price: 15 })]
     const pts = buildHistory(txs, closes, { EUR: 1 }, eur, ['2026-01-02', '2026-01-05', '2026-01-06'])
     expect(pts).toEqual([
-      { date: '2026-01-02', value: 100, invested: 100 },
-      { date: '2026-01-05', value: 180, invested: 160 },
-      { date: '2026-01-06', value: 0, invested: 0 },
+      { date: '2026-01-02', value: 100, invested: 100, realized: 0 },
+      { date: '2026-01-05', value: 180, invested: 160, realized: 0 },
+      { date: '2026-01-06', value: 0, invested: 0, realized: 65 },
     ])
   })
   it('beginnt erst mit der ersten Transaktion und nutzt am letzten Tag den Live-Kurs', () => {
@@ -45,7 +45,7 @@ describe('buildHistory', () => {
   it('rechnet in Euro und setzt ohne Kurs den Einstand an', () => {
     const txs = [tx({ symbol: 'USD1', currency: 'USD', quantity: 2, price: 50, fx_rate: 1.25 })]
     const pts = buildHistory(txs, { USD1: [{ date: '2026-01-05', close: 60 }] }, { EUR: 1, USD: 1.2 }, () => 'USD', ['2026-01-02', '2026-01-05'])
-    expect(pts[0]).toEqual({ date: '2026-01-02', value: 80, invested: 80 })
+    expect(pts[0]).toEqual({ date: '2026-01-02', value: 80, invested: 80, realized: 0 })
     expect(pts[1].value).toBeCloseTo(100)
   })
   it('nutzt Splits aus den Kursdaten auch nach einem Verkauf', () => {
@@ -57,8 +57,22 @@ describe('buildHistory', () => {
   })
   it('lässt am letzten Tag Positionen ohne Live-Kurs weg, wie die Übersicht', () => {
     const txs = [tx({ quantity: 1 }), tx({ symbol: 'BBB', quantity: 1 })]
-    const pts = buildHistory(txs, { AAA: [{ date: '2026-01-02', close: 10 }] }, { EUR: 1, USD: 2 }, eur, ['2026-01-02', '2026-01-03'], { AAA: { price: 20 } })
-    expect(pts[1]).toEqual({ date: '2026-01-03', value: 10, invested: 10 })
+    const pts = buildHistory(txs, { AAA: [{ date: '2026-01-02', close: 10 }], BBB: [{ date: '2026-01-02', close: 10 }] }, { EUR: 1, USD: 2 }, eur, ['2026-01-02', '2026-01-03'], { AAA: { price: 20 } })
+    expect(pts[1]).toEqual({ date: '2026-01-03', value: 10, invested: 10, realized: 0 })
+  })
+  it('lässt Werte ganz ohne Kursdaten an allen Tagen weg, damit der letzte Tag nicht springt', () => {
+    // BBB hat weder Schlusskurse noch Live-Kurs (z. B. delistet): vorher zählte es mit Einstand und fiel am letzten Tag heraus
+    const txs = [tx({ quantity: 1 }), tx({ symbol: 'BBB', quantity: 1, price: 50 })]
+    const pts = buildHistory(txs, { AAA: [{ date: '2026-01-02', close: 10 }], BBB: [] }, { EUR: 1 }, eur, ['2026-01-02', '2026-01-03'], { AAA: { price: 10, currency: 'EUR' } })
+    expect(pts.map((p) => [p.value, p.invested])).toEqual([
+      [10, 10],
+      [10, 10],
+    ])
+  })
+  it('zählt Werte ohne Kursdaten, aber mit Live-Kurs, vorher mit Einstand (Chart-Abruf gescheitert)', () => {
+    const txs = [tx({ symbol: 'BBB', quantity: 1, price: 50 })]
+    const pts = buildHistory(txs, { BBB: [] }, { EUR: 1 }, eur, ['2026-01-02', '2026-01-03'], { BBB: { price: 60, currency: 'EUR' } })
+    expect(pts.map((p) => p.value)).toEqual([50, 60])
   })
   it('rechnet split-bereinigte Kurse vor dem Split zurück', () => {
     // 1 Stück zu 100, am 05.01. Split 1:4; Yahoo liefert vorher bereinigt 25
@@ -77,15 +91,24 @@ describe('Zeiträume', () => {
   })
   it('slice zieht neu investiertes Geld vom Gewinn ab', () => {
     const pts = [
-      { date: '2026-01-01', value: 100, invested: 100 },
-      { date: '2026-01-02', value: 110, invested: 100 },
-      { date: '2026-01-03', value: 220, invested: 200 },
+      { date: '2026-01-01', value: 100, invested: 100, realized: 0 },
+      { date: '2026-01-02', value: 110, invested: 100, realized: 0 },
+      { date: '2026-01-03', value: 220, invested: 200, realized: 0 },
     ]
     const s = slice(pts, '2026-01-02')
     expect(s.points).toHaveLength(3)
     expect(s.gain).toBe(20)
     expect(s.gainPct).toBeCloseTo(20 / 200)
     expect(slice(pts, '2027-01-01')).toEqual({ points: [], gain: null, gainPct: null })
+  })
+  it('zählt einen Verlustverkauf nicht als Gewinn', () => {
+    // 1000 investiert, auf 400 gefallen, dann verkauft: Einstand −1000, Wert −400, realisiert −600.
+    // Der Verkauf selbst ändert den Gewinn nicht; vorher zeigte der Zeitraum +600.
+    const txs = [tx({ quantity: 10, price: 100 }), tx({ type: 'sell', date: '2026-01-06', quantity: 10, price: 40 })]
+    const c = { AAA: [{ date: '2026-01-02', close: 100 }, { date: '2026-01-05', close: 40 }, { date: '2026-01-06', close: 40 }] }
+    const pts = buildHistory(txs, c, { EUR: 1 }, eur, ['2026-01-02', '2026-01-05', '2026-01-06'])
+    expect(slice(pts, '2026-01-06').gain).toBeCloseTo(0)
+    expect(slice(pts, '2026-01-02').gain).toBeCloseTo(-600)
   })
   it('neededRanges lädt nur so weit zurück wie nötig', () => {
     expect(neededRanges('2026-01-01', '2026-06-01')).toEqual(['1y'])
@@ -113,7 +136,7 @@ describe('mergeCloses', () => {
 
 describe('thin', () => {
   const days = (n: number, from = '2024-01-01') =>
-    Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(`${from}T00:00:00Z`) + i * 864e5).toISOString().slice(0, 10), value: i, invested: 0 }))
+    Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(`${from}T00:00:00Z`) + i * 864e5).toISOString().slice(0, 10), value: i, invested: 0, realized: 0 }))
   it('lässt kurze Zeiträume unverändert', () => {
     expect(thin(days(300))).toHaveLength(300)
   })
