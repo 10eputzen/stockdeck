@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tx } from '../../supabase/functions/_shared/positions.ts'
-import { buildHistory, closeAt, mergeCloses, neededRanges, prependBars, rangeStart, slice, thin, tradingDays } from './history'
+import { buildHistory, closeAt, fxSeriesToHistory, mergeCloses, neededRanges, prependBars, rangeStart, slice, thin, tradingDays } from './history'
 
 const tx = (p: Partial<Tx>): Tx => ({ portfolio_id: 'p', symbol: 'AAA', type: 'buy', date: '2026-01-02', quantity: 1, price: 10, currency: 'EUR', fees: 0, taxes: 0, ...p })
 const eur = () => 'EUR'
@@ -30,9 +30,9 @@ describe('buildHistory', () => {
     const txs = [tx({ quantity: 10 }), tx({ date: '2026-01-05', quantity: 5, price: 12 }), tx({ type: 'sell', date: '2026-01-06', quantity: 15, price: 15 })]
     const pts = buildHistory(txs, closes, { EUR: 1 }, eur, ['2026-01-02', '2026-01-05', '2026-01-06'])
     expect(pts).toEqual([
-      { date: '2026-01-02', value: 100, invested: 100, realized: 0 },
-      { date: '2026-01-05', value: 180, invested: 160, realized: 0 },
-      { date: '2026-01-06', value: 0, invested: 0, realized: 65 },
+      { date: '2026-01-02', value: 100, invested: 100, netIn: 100 },
+      { date: '2026-01-05', value: 180, invested: 160, netIn: 160 },
+      { date: '2026-01-06', value: 0, invested: 0, netIn: -65 },
     ])
   })
   it('beginnt erst mit der ersten Transaktion und nutzt am letzten Tag den Live-Kurs', () => {
@@ -45,7 +45,7 @@ describe('buildHistory', () => {
   it('rechnet in Euro und setzt ohne Kurs den Einstand an', () => {
     const txs = [tx({ symbol: 'USD1', currency: 'USD', quantity: 2, price: 50, fx_rate: 1.25 })]
     const pts = buildHistory(txs, { USD1: [{ date: '2026-01-05', close: 60 }] }, { EUR: 1, USD: 1.2 }, () => 'USD', ['2026-01-02', '2026-01-05'])
-    expect(pts[0]).toEqual({ date: '2026-01-02', value: 80, invested: 80, realized: 0 })
+    expect(pts[0]).toEqual({ date: '2026-01-02', value: 80, invested: 80, netIn: 80 })
     expect(pts[1].value).toBeCloseTo(100)
   })
   it('nutzt Splits aus den Kursdaten auch nach einem Verkauf', () => {
@@ -58,7 +58,7 @@ describe('buildHistory', () => {
   it('lässt am letzten Tag Positionen ohne Live-Kurs weg, wie die Übersicht', () => {
     const txs = [tx({ quantity: 1 }), tx({ symbol: 'BBB', quantity: 1 })]
     const pts = buildHistory(txs, { AAA: [{ date: '2026-01-02', close: 10 }], BBB: [{ date: '2026-01-02', close: 10 }] }, { EUR: 1, USD: 2 }, eur, ['2026-01-02', '2026-01-03'], { AAA: { price: 20 } })
-    expect(pts[1]).toEqual({ date: '2026-01-03', value: 10, invested: 10, realized: 0 })
+    expect(pts[1]).toEqual({ date: '2026-01-03', value: 10, invested: 10, netIn: 10 })
   })
   it('lässt Werte ganz ohne Kursdaten an allen Tagen weg, damit der letzte Tag nicht springt', () => {
     // BBB hat weder Schlusskurse noch Live-Kurs (z. B. delistet): vorher zählte es mit Einstand und fiel am letzten Tag heraus
@@ -91,9 +91,9 @@ describe('Zeiträume', () => {
   })
   it('slice zieht neu investiertes Geld vom Gewinn ab', () => {
     const pts = [
-      { date: '2026-01-01', value: 100, invested: 100, realized: 0 },
-      { date: '2026-01-02', value: 110, invested: 100, realized: 0 },
-      { date: '2026-01-03', value: 220, invested: 200, realized: 0 },
+      { date: '2026-01-01', value: 100, invested: 100, netIn: 100 },
+      { date: '2026-01-02', value: 110, invested: 100, netIn: 100 },
+      { date: '2026-01-03', value: 220, invested: 200, netIn: 200 },
     ]
     const s = slice(pts, '2026-01-02')
     expect(s.points).toHaveLength(3)
@@ -124,6 +124,51 @@ describe('Zeiträume', () => {
     const pts = buildHistory(txs, c, { EUR: 1 }, eur, ['2026-01-02', '2026-01-05', '2026-01-06'])
     expect(slice(pts, '2026-01-06').gain).toBeCloseTo(0)
     expect(slice(pts, '2026-01-02').gain).toBeCloseTo(-600)
+  })
+  it('A16: bewertet jeden Tag zum Devisenkurs des Tages, nicht zum heutigen', () => {
+    // 10 Stück zu 100 USD bei 1,25 USD/EUR gekauft (800 EUR). Der Kurs bleibt bei 100 USD, nur der Dollar steigt auf 1,00.
+    // Zum heutigen Kurs gerechnet stand das Depot schon am Anfang bei 1.000 EUR und der Zeitraum zeigte 0 statt +200.
+    const txs = [tx({ symbol: 'US1', currency: 'USD', quantity: 10, price: 100 })]
+    const c = { US1: [{ date: '2026-01-02', close: 100 }, { date: '2026-01-05', close: 100 }, { date: '2026-01-06', close: 100 }] }
+    const fxHist = { USD: [{ date: '2026-01-02', close: 1.25 }, { date: '2026-01-05', close: 1.1 }, { date: '2026-01-06', close: 1 }] }
+    const pts = buildHistory(txs, c, { EUR: 1, USD: 1 }, () => 'USD', ['2026-01-02', '2026-01-05', '2026-01-06'], undefined, {}, undefined, fxHist)
+    expect(pts.map((p) => Math.round(p.value))).toEqual([800, 909, 1000])
+    // Einstand bleibt wie in der Übersicht (ohne Buchungskurs zum heutigen Kurs), das eingezahlte Geld zum Kurs des Kauftags
+    expect(pts[2]).toMatchObject({ invested: 1000, netIn: 800 })
+    expect(slice(pts, '2026-01-05').gain).toBeCloseTo(200)
+    expect(slice(pts, '2026-01-06').gain).toBeCloseTo(1000 - 909.09, 1)
+  })
+  it('A16: rechnet Käufe und Verkäufe im Zeitraum zum Kurs ihres Tages', () => {
+    // Kauf bei 1,25, Verkauf aller Stücke zum selben Dollarkurs bei 1,00: Gewinn = Wechselkursgewinn 200 EUR
+    const txs = [tx({ symbol: 'US1', currency: 'USD', quantity: 10, price: 100 }), tx({ symbol: 'US1', currency: 'USD', type: 'sell', date: '2026-01-06', quantity: 10, price: 100 })]
+    const c = { US1: [{ date: '2026-01-02', close: 100 }, { date: '2026-01-06', close: 100 }] }
+    const fxHist = { USD: [{ date: '2026-01-02', close: 1.25 }, { date: '2026-01-06', close: 1 }] }
+    const pts = buildHistory(txs, c, { EUR: 1, USD: 1 }, () => 'USD', ['2026-01-02', '2026-01-06'], undefined, {}, undefined, fxHist)
+    expect(slice(pts, '2026-01-06').gain).toBeCloseTo(200)
+    // Ohne Zeitreihe wie bisher alles zum heutigen Kurs
+    expect(slice(buildHistory(txs, c, { EUR: 1, USD: 1 }, () => 'USD', ['2026-01-02', '2026-01-06']), '2026-01-06').gain).toBeCloseTo(0)
+  })
+  it('A16: Pence-Buchungen laufen über die GBP-Reihe', () => {
+    // 100 Stück zu 100 Pence (100 GBP) bei 0,8 GBP/EUR = 125 EUR; bis heute (0,9) nichts bewegt außer dem Pfund
+    const txs = [tx({ symbol: 'UK1', currency: 'GBX', quantity: 100, price: 100 })]
+    const c = { UK1: [{ date: '2026-01-02', close: 100 }, { date: '2026-01-05', close: 100 }] }
+    const fxHist = { GBP: [{ date: '2026-01-02', close: 0.8 }, { date: '2026-01-05', close: 0.9 }] }
+    const pts = buildHistory(txs, c, { EUR: 1, GBP: 0.9 }, () => 'GBX', ['2026-01-02', '2026-01-05'], undefined, {}, undefined, fxHist)
+    expect(pts[0].netIn).toBeCloseTo(125)
+    expect(slice(pts, '2026-01-05').gain).toBeCloseTo(100 / 0.9 - 125)
+  })
+  it('A16: am letzten Tag Live-Kurs zum heutigen Devisenkurs', () => {
+    const txs = [tx({ symbol: 'US1', currency: 'USD', quantity: 10, price: 100 })]
+    const c = { US1: [{ date: '2026-01-02', close: 100 }] }
+    const fxHist = { USD: [{ date: '2026-01-02', close: 1.25 }, { date: '2026-01-05', close: 1.25 }] }
+    const pts = buildHistory(txs, c, { EUR: 1, USD: 1 }, () => 'USD', ['2026-01-02', '2026-01-05'], { US1: { price: 110, currency: 'USD' } }, {}, undefined, fxHist)
+    expect(pts.map((p) => Math.round(p.value))).toEqual([800, 1100])
+  })
+  it('fxSeriesToHistory ordnet die EZB-Reihe je Währung nach Datum', () => {
+    expect(fxSeriesToHistory({ '2026-01-05': { USD: 1.1 }, '2026-01-02': { USD: 1.2, GBP: 0.8 } })).toEqual({
+      USD: [{ date: '2026-01-02', close: 1.2 }, { date: '2026-01-05', close: 1.1 }],
+      GBP: [{ date: '2026-01-02', close: 0.8 }],
+    })
   })
   it('neededRanges lädt nur so weit zurück wie nötig', () => {
     expect(neededRanges('2026-01-01', '2026-06-01')).toEqual(['1y'])
@@ -172,7 +217,7 @@ describe('mergeCloses', () => {
 
 describe('thin', () => {
   const days = (n: number, from = '2024-01-01') =>
-    Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(`${from}T00:00:00Z`) + i * 864e5).toISOString().slice(0, 10), value: i, invested: 0, realized: 0 }))
+    Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(`${from}T00:00:00Z`) + i * 864e5).toISOString().slice(0, 10), value: i, invested: 0, netIn: 0 }))
   it('lässt kurze Zeiträume unverändert', () => {
     expect(thin(days(300))).toHaveLength(300)
   })
