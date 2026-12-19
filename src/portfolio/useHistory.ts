@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { readCache, writeCache } from '../lib/cache'
-import { fetchChart, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
-import { buildHistory, mergeCloses, neededRanges, prependBars, tradingDays, type Closes, type HistPoint, type Split } from './history'
+import { fetchChart, fetchFxSeries, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
+import { buildHistory, fxSeriesToHistory, mergeCloses, neededRanges, prependBars, tradingDays, type Closes, type FxHistory, type HistPoint, type Split } from './history'
 
 /** Kursdaten je Symbol: Datum und Kurs als Spalten (kompakt), Kurswährung und Splits laut Yahoo. */
 type Series = { d: string[]; c: number[]; cur?: string | null; sp?: Split[] }
@@ -45,6 +45,37 @@ async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[], day: 
     ? [...new Map(withSplits.flatMap((s) => s.splits!).map((x) => [isoDay(x.t), { date: isoDay(x.t), factor: x.factor }])).values()]
     : undefined
   return { d: merged.map((c) => c.date), c: merged.map((c) => c.close), cur: all.find((s) => s.currency)?.currency ?? null, sp }
+}
+
+type FxSeries = Record<string, Record<string, number>>
+
+/**
+ * EZB-Tageskurse ab `from` für die Währungen der Kurse und Buchungen (im Browser einen Tag gemerkt, gleicher Schlüssel
+ * wie der Steuerreport). Fehlt die Reihe, rechnet der Verlauf mit dem heutigen Kurs weiter.
+ */
+function useFxHistory(from: string | null, currencies: string[]) {
+  const day = today()
+  const key = from && currencies.length ? `fxs:${from}:${currencies.join(',')}:${day}` : ''
+  const [got, setGot] = useState<{ key: string; hist: FxHistory } | null>(null)
+  useEffect(() => {
+    if (!key || !from || got?.key === key) return
+    const cached = readCache<FxSeries>(key)
+    if (cached) return setGot({ key, hist: fxSeriesToHistory(cached) })
+    let off = false
+    fetchFxSeries(from, currencies)
+      .then((rates) => {
+        if (off) return
+        writeCache(key, rates)
+        setGot({ key, hist: fxSeriesToHistory(rates) })
+      })
+      .catch(() => !off && setGot({ key, hist: {} }))
+    return () => {
+      off = true
+    }
+    // currencies steckt im Schlüssel
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, from])
+  return got?.key === key ? got.hist : undefined
 }
 
 /**
@@ -91,15 +122,25 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
     }
   }, [key, first, symbolKey])
 
+  // Devisenkurse je Tag für alle Fremdwährungen der Kurse und Buchungen (Pence laufen über GBP)
+  const currencies = useMemo(() => {
+    const all = [...relevant.map((t) => t.currency), ...Object.values(series ?? {}).map((s) => s.cur)]
+    const norm = all.map((c) => (c === 'GBX' || c === 'GBp' ? 'GBP' : c?.toUpperCase())).filter((c): c is string => !!c && c !== 'EUR' && /^[A-Z]{3}$/.test(c))
+    return [...new Set(norm)].sort()
+  }, [relevant, series])
+  const fxHist = useFxHistory(first, currencies)
+
   const points = useMemo<HistPoint[] | null>(() => {
-    if (!series || !first || !fx || !txs) return null
+    // Erst mit den Devisenkursen rechnen, sonst spränge der Zeitraumgewinn, sobald sie da sind
+    if (!series || !first || !fx || !txs || (currencies.length > 0 && !fxHist)) return null
     const closes = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, toCloses(v)]))
     const splits = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, v.sp]))
     const live = Object.fromEntries(Object.entries(quotes ?? {}).map(([s, q]) => [s, { price: q.price, currency: q.currency }]))
     // Währung: aktueller Kurs, sonst Kursdaten (auch für verkaufte Werte), sonst die der Transaktion
     const cur = (symbol: string, fallback: string) => quotes?.[symbol]?.currency ?? series[symbol]?.cur ?? fallback
-    return buildHistory(txs, closes, fx, cur, tradingDays(closes, first, today()), live, splits, methods)
-  }, [series, first, fx, txs, quotes, methods])
+    return buildHistory(txs, closes, fx, cur, tradingDays(closes, first, today()), live, splits, methods, fxHist)
+  }, [series, first, fx, txs, quotes, methods, fxHist, currencies])
 
-  return { points, first, loading: loading && !points?.length, failed, empty: txs != null && !first }
+  const fxPending = currencies.length > 0 && !fxHist && !!first
+  return { points, first, loading: (loading || fxPending) && !points?.length, failed, empty: txs != null && !first }
 }

@@ -6,11 +6,14 @@ import { holdings, replay, toEur, type CostMethods, type FxRates, type Tx } from
 export type Closes = { date: string; close: number }[]
 
 /**
- * `realized`: bis zu diesem Tag aufgelaufene realisierte Gewinne/Verluste (inkl. Gebühren) plus die Bewertungsdifferenz
- * von Umbuchungen (Kurswert minus Einstand), für den Zeitraumgewinn. Umbuchungen zählen so wie Ein- und Auszahlungen
- * zum Kurswert und nicht als Gewinn oder Verlust.
+ * `netIn`: bis zu diesem Tag netto ins Depot geflossenes Geld (Käufe minus Verkaufserlöse, Umbuchungen zum Kurswert),
+ * jeweils zum Devisenkurs des Buchungstags, für den Zeitraumgewinn. `invested` ist der Einstand wie in der Übersicht
+ * (Buchungen ohne eigenen Devisenkurs zum heutigen EZB-Kurs) und dient nur der Linie im Chart.
  */
-export type HistPoint = { date: string; value: number; invested: number; realized: number }
+export type HistPoint = { date: string; value: number; invested: number; netIn: number }
+
+/** Devisenkurse je Währung über die Zeit (Einheiten je 1 EUR, aufsteigend nach Datum), z. B. aus der EZB-Zeitreihe. */
+export type FxHistory = Record<string, Closes>
 
 export type HistRange = '1mo' | '6mo' | '1y' | 'max'
 
@@ -43,9 +46,27 @@ function splitFactor(splits: Split[], date: string) {
   return f
 }
 
+/** EZB-Zeitreihe ({ "2026-01-02": { USD: 1.03 } }) je Währung als aufsteigende Liste. */
+export function fxSeriesToHistory(rates: Record<string, Record<string, number>>): FxHistory {
+  const out: FxHistory = {}
+  for (const date of Object.keys(rates).sort())
+    for (const [c, r] of Object.entries(rates[date])) if (Number.isFinite(r) && r > 0) (out[c] ??= []).push({ date, close: r })
+  return out
+}
+
+/** Devisenkurse am `date`: aus der Reihe, wo vorhanden, sonst der aktuelle Kurs. */
+function fxOn(fx: FxRates, hist: FxHistory, date: string): FxRates {
+  const out: FxRates = { ...fx }
+  for (const [c, list] of Object.entries(hist)) {
+    const r = closeAt(list, date)
+    if (r != null && r > 0) out[c] = r
+  }
+  return out
+}
+
 /**
- * Wert (Menge × Schlusskurs, in EUR zum heutigen EZB-Kurs) und Einstand (in EUR, je Depot Durchschnittskosten oder FIFO)
- * für jeden Tag in `dates`. Fehlt für einen Tag noch ein Kurs, zählt die Position mit ihrem Einstand,
+ * Wert (Menge × Schlusskurs, in EUR zum Devisenkurs des Tages laut `fxHist`, sonst zum heutigen EZB-Kurs) und Einstand
+ * (in EUR, je Depot Durchschnittskosten oder FIFO) für jeden Tag in `dates`. Fehlt für einen Tag noch ein Kurs, zählt die Position mit ihrem Einstand,
  * damit die Kurve nicht auf null fällt. Werte ganz ohne Kursdaten und Live-Kurs fehlen an allen Tagen, wie in der Übersicht;
  * sonst fielen Wert und Einstand am letzten Tag um ihren Einstand. `live` ersetzt am letzten Tag den
  * Schlusskurs durch den aktuellen Kurs, so endet die Kurve beim selben Wert wie die Übersicht.
@@ -59,9 +80,30 @@ export function buildHistory(
   live?: Record<string, { price: number; currency?: string | null } | undefined>,
   chartSplits: Record<string, Split[] | undefined> = {},
   methods?: CostMethods,
+  fxHist: FxHistory = {},
 ): HistPoint[] {
   if (!txs.length || !dates.length) return []
   const sorted = [...txs].sort((a, b) => a.date.localeCompare(b.date))
+  const fxCache = new Map<string, FxRates>()
+  const fxAt = (date: string) => {
+    let r = fxCache.get(date)
+    if (!r) fxCache.set(date, (r = fxOn(fx, fxHist, date)))
+    return r
+  }
+  // Für das eingezahlte Geld: Buchungen ohne eigenen Devisenkurs zum Kurs ihres Tages statt zum heutigen. Sonst
+  // schwankte das eingezahlte Geld mit dem Devisenkurs, und der Zeitraumgewinn enthielte die Kursänderung doppelt.
+  // Pence (GBX/GBp) über die GBP-Reihe, wie in toEur
+  const bookingRate = (t: Tx) => {
+    const pence = t.currency === 'GBX' || t.currency === 'GBp'
+    const c = pence ? 'GBP' : t.currency
+    if (!fxHist[c]) return null
+    const r = fxAt(t.date)[c]
+    return r > 0 ? (pence ? r * 100 : r) : null
+  }
+  const booked = sorted.map((t) => {
+    const r = t.fx_rate || t.currency === 'EUR' ? null : bookingRate(t)
+    return r ? { ...t, fx_rate: r } : t
+  })
   // Splits laut Kursdaten (auch nach einem Verkauf); fehlen sie, die gebuchten Split-Transaktionen
   const splits = new Map<string, Split[]>(Object.entries(chartSplits).filter((e): e is [string, Split[]] => Array.isArray(e[1])))
   const seen = new Set<string>()
@@ -78,13 +120,13 @@ export function buildHistory(
   // Umbuchungen: ein- oder ausgebuchte Stücke verlassen bzw. betreten das Depot zum Kurswert, der Einstand wandert aber
   // mit. Ohne Ausgleich zählte der Unterschied im Zeitraum als Gewinn oder Verlust (Wert und Einstand ändern sich ungleich).
   const shifts: { date: string; amount: number }[] = []
-  replay(sorted, fx, undefined, (e) => {
+  replay(booked, fx, undefined, (e) => {
     const t = e.tx
     if (t.type !== 'transfer_in' && t.type !== 'transfer_out') return
     const cost = t.type === 'transfer_in' ? toEur(t.quantity * t.price + t.fees + Math.max(0, t.taxes), t.currency, fx, t.fx_rate) : e.cost_basis
     const adj = closes[t.symbol] ? closeAt(closes[t.symbol], t.date) : null
     if (cost == null || adj == null || !(t.quantity > 0)) return
-    const mv = toEur(t.quantity * adj * splitFactor(splits.get(t.symbol) ?? [], t.date), currencyOf(t.symbol, t.currency), fx)
+    const mv = toEur(t.quantity * adj * splitFactor(splits.get(t.symbol) ?? [], t.date), currencyOf(t.symbol, t.currency), fxAt(t.date))
     if (!Number.isFinite(mv) || !Number.isFinite(cost)) return
     shifts.push({ date: t.date, amount: t.type === 'transfer_out' ? mv - cost : cost - mv })
   }, methods)
@@ -98,30 +140,35 @@ export function buildHistory(
     while (n < sorted.length && sorted[n].date <= date) n++
     while (k < shifts.length && shifts[k].date <= date) shifted += shifts[k++].amount
     if (n === 0) continue
+    const dayFx = date === last ? fx : fxAt(date)
+    // Einstand und Ergebnis zum Devisenkurs der Buchung, je Depot und Symbol
+    const atBooking = new Map(holdings(booked.slice(0, n), fx, undefined, methods).map((h) => [`${h.portfolio_id}|${h.symbol}`, h]))
     let value = 0
     let invested = 0
-    let realized = shifted
+    let netIn = -shifted
     for (const h of holdings(sorted.slice(0, n), fx, undefined, methods)) {
-      if (Number.isFinite(h.realized)) realized += h.realized
+      const b = atBooking.get(`${h.portfolio_id}|${h.symbol}`)
+      if (b && Number.isFinite(b.realized)) netIn -= b.realized
       if (h.quantity < EPS || !Number.isFinite(h.cost)) continue
       let v: number
       if (live && date === last) {
         // Letzter Tag wie die Übersicht (valuate): nur Positionen mit aktuellem Kurs, Währung des Kurses
         const q = live[h.symbol]
         if (!q) continue
-        v = toEur(h.quantity * q.price, q.currency ?? 'USD', fx)
+        v = toEur(h.quantity * q.price, q.currency ?? 'USD', dayFx)
       } else {
         // Ohne Kursdaten und ohne Live-Kurs bewertet auch die Übersicht nicht; mit Live-Kurs (z. B. Chart-Abruf
         // gescheitert) gilt weiter der Einstand, sonst spränge die Kurve am letzten Tag um den ganzen Wert
         if (!closes[h.symbol]?.length && !live?.[h.symbol]) continue
         const adj = closeAt(closes[h.symbol], date)
-        v = adj == null ? h.cost : toEur(h.quantity * adj * splitFactor(splits.get(h.symbol) ?? [], date), currencyOf(h.symbol, h.currency), fx)
+        v = adj == null ? (b?.cost ?? h.cost) : toEur(h.quantity * adj * splitFactor(splits.get(h.symbol) ?? [], date), currencyOf(h.symbol, h.currency), dayFx)
       }
       if (!Number.isFinite(v)) continue
       value += v
       invested += h.cost
+      netIn += b && Number.isFinite(b.cost) ? b.cost : h.cost
     }
-    out.push({ date, value, invested, realized })
+    out.push({ date, value, invested, netIn })
   }
   return out
 }
@@ -147,9 +194,8 @@ export function rangeStart(range: HistRange, today: string, first: string): stri
 }
 
 /**
- * Ausschnitt eines Zeitraums; der Gewinn darin ist die Wertänderung abzüglich des netto eingezahlten Geldes.
- * Ein Verkauf mindert den Einstand um die Kosten der Stücke, das Depot verlässt aber der Erlös:
- * netto eingezahlt = Änderung des Einstands minus realisierter Gewinn.
+ * Ausschnitt eines Zeitraums; der Gewinn darin ist die Wertänderung abzüglich des netto eingezahlten Geldes
+ * (Änderung von `netIn`: ein Verkauf zieht den Erlös ab, nicht die Kosten der Stücke).
  */
 export function slice(points: HistPoint[], from: string) {
   const i = points.findIndex((p) => p.date >= from)
@@ -158,7 +204,7 @@ export function slice(points: HistPoint[], from: string) {
   const a = pts[0]
   const b = pts[pts.length - 1]
   if (!a || !b) return { points: pts, gain: null, gainPct: null }
-  const netIn = b.invested - a.invested - (b.realized - a.realized)
+  const netIn = b.netIn - a.netIn
   const gain = b.value - a.value - netIn
   // Bezugsgröße: Startwert plus neu eingezahltes Kapital (einfache Näherung ohne Zeitgewichtung)
   const basis = a.value + Math.max(0, netIn)
@@ -171,13 +217,20 @@ export function neededRanges(first: string, today: string): ('1y' | '5y' | 'max'
   return days <= 360 ? ['1y'] : days <= 5 * 365 ? ['1y', '5y'] : ['1y', '5y', 'max']
 }
 
-type Bars = { bars: { t: number; c: number }[]; splits?: { t: number; factor: number }[] }
+type Bars = {
+  bars: { t: number; c: number }[]
+  splits?: { t: number; factor: number }[]
+}
 
 /** Älteren Block Tageskerzen vor eine Tagesreihe setzen (nur Kerzen vor deren Beginn, Splits aus beiden). */
 export function prependBars<T extends Bars>(daily: T, older: Bars): T {
   if (!older.bars.length) return daily
   const start = daily.bars[0]?.t ?? Infinity
-  return { ...daily, bars: [...older.bars.filter((b) => b.t < start), ...daily.bars], splits: [...(older.splits ?? []), ...(daily.splits ?? [])] }
+  return {
+    ...daily,
+    bars: [...older.bars.filter((b) => b.t < start), ...daily.bars],
+    splits: [...(older.splits ?? []), ...(daily.splits ?? [])],
+  }
 }
 
 /**
