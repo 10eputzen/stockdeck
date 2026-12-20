@@ -4,14 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Fixed
-
-- Portfolio history: the gain of the chosen range no longer counts a sale's realized result as profit. Selling a position at a loss showed up as a gain of the same size (and a sale at a profit as a loss); now a sale leaves the range's gain unchanged.
-- Portfolio history: positions without any price data (for example delisted stocks) are left out on every day, as in the overview. Before, they counted at cost and dropped out only on the last day, so value and cost fell at the end of the chart.
-- Portfolio history, 1 year range: the starting point used a weekly close from a few days later instead of the daily close, which could shift the range's result by several percent. Histories longer than a year now load two more years of daily prices.
-- Portfolio history: transfers between portfolios or to an untracked depot count at market value, like a deposit or withdrawal. Before, a transfer out showed the position's unrealized gain as a loss (and a transfer in as a gain). The MCP tool `list_trades` now reports `cost_basis` for transfers out.
-- Portfolio history: holdings in foreign currencies are valued at the ECB rate of each day, and purchases and sales at the rate of their booking day. Before, every day used today's rate, so a currency move over the range was left out of the result (with a stronger dollar, the 1 year loss looked about a fifth larger than it was). The dashed cost line still matches the overview.
-- iOS home-screen app (iOS 26+): the blur over the status bar and the top of the page is gone. A solid bar at the top replaces it, only in the installed app on iOS.
+## [1.6.0] – 2026-12-20
 
 ### Added
 
@@ -20,6 +13,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - Position charts remember the last chosen range (one setting for all positions) instead of always starting at 1 day.
 - Cost method per portfolio: average cost (default, unchanged) or FIFO, switched in the portfolio menu. It drives cost basis, realized gain and holding period in positions, activity, the history chart and the MCP tools `list_portfolio` and `list_trades`. The tax report always uses FIFO. Needs the migration `20261213010000_portfolio_cost_method` (deploy it first).
 - Market tab: a map of the largest US stocks grouped by sector. Tile size is market cap, colour is today's change, a click opens the detail page. Top 50 or top 100 (top 50 on phones). One shared snapshot refreshed at most every 5 minutes during the US session. Needs the migration `20261213000000_market_snapshot` and the updated `market` function (deploy the migration first). Custom providers can supply `dayChanges` and `shares_out` (see `supabase/functions/_shared/providers/README.md`).
+
+### Fixed
+
+- Portfolio history: the gain of the chosen range no longer counts a sale's realized result as profit. Selling a position at a loss showed up as a gain of the same size (and a sale at a profit as a loss); now a sale leaves the range's gain unchanged.
+- Portfolio history: positions without any price data (for example delisted stocks) are left out on every day, as in the overview. Before, they counted at cost and dropped out only on the last day, so value and cost fell at the end of the chart.
+- Portfolio history, 1 year range: the starting point used a weekly close from a few days later instead of the daily close, which could shift the range's result by several percent. Histories longer than a year now load two more years of daily prices.
+- Portfolio history: transfers between portfolios or to an untracked depot count at market value, like a deposit or withdrawal. Before, a transfer out showed the position's unrealized gain as a loss (and a transfer in as a gain). The MCP tool `list_trades` now reports `cost_basis` for transfers out.
+- Portfolio history: holdings in foreign currencies are valued at the ECB rate of each day, and purchases and sales at the rate of their booking day. Before, every day used today's rate, so a currency move over the range was left out of the result (with a stronger dollar, the 1 year loss looked about a fifth larger than it was). The dashed cost line still matches the overview.
+- iOS home-screen app (iOS 26+): the blur over the status bar and the top of the page is gone. A solid bar at the top replaces it, only in the installed app on iOS.
 
 ## [1.5.0] – 2026-12-13
 
