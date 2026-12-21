@@ -162,9 +162,31 @@ async function yahooSession(force = false) {
   return session;
 }
 
+// Yahoo drosselt Schübe: höchstens 5 Zusammenfassungen gleichzeitig
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function queued<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= 5) await new Promise<void>((go) => waiting.push(go));
+  else running++;
+  try {
+    return await task();
+  } finally {
+    // Der Platz geht direkt an den nächsten Wartenden
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
 /** Yahoo quoteSummary (inoffiziell): Analysten, Kursziel, Quartalszahlen, Leerverkauf. */
 // deno-lint-ignore no-explicit-any
-export async function yahooSummary(symbol: string, modules: string[]): Promise<Record<string, any> | null> {
+export function yahooSummary(symbol: string, modules: string[]): Promise<Record<string, any> | null> {
+  return queued(() => loadSummary(symbol, modules));
+}
+
+// deno-lint-ignore no-explicit-any
+async function loadSummary(symbol: string, modules: string[]): Promise<Record<string, any> | null> {
   for (const retry of [false, true]) {
     const s = await yahooSession(retry);
     const url = new URL(`https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(yahooSymbol(symbol))}`);

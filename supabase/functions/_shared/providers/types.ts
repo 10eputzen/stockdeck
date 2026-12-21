@@ -64,6 +64,8 @@ export type EarningsEvent = {
   fiscal_year: number | null;
   eps_estimate: number | null;
   revenue_estimate: number | null;
+  /** Termin ist eine Schätzung oder Spanne: angezeigt als „voraussichtlich“, kein Push */
+  estimated: boolean;
   fetched_at: string;
 };
 
@@ -87,7 +89,7 @@ export type Metrics = {
   revenue_growth: number | null;
   eps_growth: number | null;
   roe: number | null;
-  /** Datenquelle; bei `yahoo` zeigt die App den Hinweis, dass außerhalb der USA nur wenige Kennzahlen kommen */
+  /** Datenquelle; bei `yahoo-range` zeigt die App den Hinweis, dass gerade nur die 52-Wochen-Spanne da ist */
   source: string;
 };
 

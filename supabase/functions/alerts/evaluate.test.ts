@@ -151,6 +151,12 @@ describe('earnings reminder', () => {
     expect(nextTradingDay('2026-11-22')).toBe('2026-11-23') // Sun → Mon
   })
 
+  it('#74: sends nothing for an estimated date', () => {
+    const date = { next_date: '2026-11-23', hour: null }
+    expect(runE([one], { AAPL: { ...date, estimated: true } as typeof date }).events).toHaveLength(0)
+    expect(runE([one], { AAPL: { ...date, estimated: false } as typeof date }).events).toHaveLength(1)
+  })
+
   it('reminds the trading day before, once per stock and date', () => {
     const { events, oneShot } = runE([one], { AAPL: { next_date: '2026-11-23', hour: 'amc' } })
     expect(events).toHaveLength(1)

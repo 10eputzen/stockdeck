@@ -28,7 +28,7 @@ Rules for the methods:
 - `search(query)` should also accept ISINs and, if the provider can, German WKNs.
 - `dayChanges(symbols)` feeds the market map: price, previous close and quote time for many US symbols at once; return `[]` if the provider has none (the map then shows an empty state). `profile().shares_out` is the number of shares outstanding (absolute), `null` if unknown.
 - Symbols follow `SYMBOL_RE`: US tickers as `AAPL` or `BRK.B`, other exchanges with a Yahoo-style suffix (`SAP.DE`, `VOD.L`), crypto as pair (`BTC-EUR`). Map them to the provider's own notation inside the provider.
-- Prices are in the quote currency (`currency`), pence converted to pounds. `Metrics.source` `yahoo` shows a note in the app that only few key figures exist; use any other value otherwise.
+- Prices are in the quote currency (`currency`), pence converted to pounds. `Metrics.source` `yahoo-range` shows a note in the app that only the 52-week range is available (and is cached briefly); `finnhub` means growth figures cover twelve months, any other value the latest quarter. `earnings` sets `estimated` for uncertain dates.
 - `chart` must return bars in ascending time order without duplicate timestamps, and `more: false` when there is nothing older to load.
 
 You can mix providers: import methods from `finnhub-yahoo/` and override only some of them.

@@ -125,16 +125,16 @@ describe('default provider (Finnhub + Yahoo)', () => {
     expect(await PROVIDERS.default.profile('AAPL')).toEqual({ name: 'Apple Inc', logo_url: 'https://x/a.png', shares_out: 14776350000 })
   })
 
-  it('has no earnings dates outside the US and asks nobody', async () => {
+  it('has no earnings dates for crypto and asks nobody', async () => {
     const calls = stubFetch([])
-    expect(await PROVIDERS.default.earnings('SAP.DE')).toBeNull()
+    expect(await PROVIDERS.default.earnings('BTC-EUR')).toBeNull()
     expect(calls).toEqual([])
   })
 
   it('reads the next earnings date from Finnhub', async () => {
     stubFetch([[/calendar\/earnings/, { earningsCalendar: [{ date: '2027-02-01', hour: 'amc', quarter: 4, year: 2026, epsEstimate: 1.5 }] }]])
     expect(await PROVIDERS.default.earnings('AAPL')).toEqual({
-      next_date: '2027-02-01', hour: 'amc', quarter: 4, fiscal_year: 2026, eps_estimate: 1.5, revenue_estimate: null,
+      next_date: '2027-02-01', hour: 'amc', quarter: 4, fiscal_year: 2026, eps_estimate: 1.5, revenue_estimate: null, estimated: false,
     })
   })
 })

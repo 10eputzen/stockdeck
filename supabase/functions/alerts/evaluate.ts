@@ -17,7 +17,7 @@ export type Text = (lang: Lang) => { title: string; body: string };
 export type Push = { text: Text; url: string; tag?: string };
 export type NewEvent = { user_id: string; rule_id: string; kind: string; symbol: string; title: string; body: string; dedupe_key: string };
 /** Nächster Quartalstermin je Symbol (symbol_events). */
-export type Earnings = { next_date: string | null; hour: Hour };
+export type Earnings = { next_date: string | null; hour: Hour; estimated?: boolean };
 export type UserHoldings = Map<string, { hs: Holding[]; txs: (Tx & { isin: string | null })[] }>;
 
 /** Berliner Datum und ob gerade gehandelt wird (Mo–Fr 8:00–22:15, deckt Xetra und US-Börsen ab). */
@@ -82,7 +82,7 @@ export function evaluateRules(input: {
       // Einmal pro Termin und Nutzer, auch wenn Einzel- und Watchlist-Regel beide passen
       for (const sym of earningsSymbols(r, watchlists)) {
         const e = earnings[sym];
-        if (e?.next_date !== reportDay) continue;
+        if (e?.next_date !== reportDay || e.estimated) continue;
         const hour = e.hour;
         const text: Text = (L) => {
           const { day } = fmt(L);
