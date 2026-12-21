@@ -130,13 +130,21 @@
 .pf-hist-head { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; min-height: 36px; }
 .pf-hist-legend { flex: 1; display: flex; gap: 6px 14px; align-items: baseline; flex-wrap: wrap; min-width: 0; font-size: 0.85rem; text-align: left !important; }
 .pf-hist-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: baseline; }
-.pf-hist-legend .dot.val { background: var(--accent); }
+.pf-hist-legend .dot.val.up { background: var(--up); }
+.pf-hist-legend .dot.val.down { background: var(--down); }
+.pf-hist-legend .dot.bench { width: 12px; height: 2px; border-radius: 0; vertical-align: middle; background: var(--accent); }
 .pf-hist-legend .dot.inv { background: none; border: 1px dashed var(--muted); }
 .pf-hist-gain { font-weight: 600; white-space: nowrap; font-size: 0.9rem; }
 .pf-hist-gain .small { margin: 0; font-weight: 500; }
 .pf-hist-ranges { grid-template-columns: repeat(4, minmax(40px, 1fr)); }
 .pf-hist-ranges button { min-height: 30px; padding: 0 8px; }
 /* Feste Höhe: beim Laden springt nichts */
+.pf-bench-pick { display: flex; gap: 6px; align-items: center; margin: 0; }
+.pf-bench-pick select { min-height: 30px; width: auto; padding: 0 8px; }
+.pf-bench { display: grid; gap: 2px; text-align: left; }
+.pf-bench p { margin: 0; min-height: 1.5em; }
+.pf-bench-result { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+@media (max-width: 700px) { .pf-bench-result { min-height: 4.5em !important; flex-direction: column; } }
 .pf-hist-box { position: relative; height: 220px; border-radius: 8px; overflow: hidden; }
 .pf-hist-box .chart { position: absolute; inset: 0; }
 @media (max-width: 767px) {
