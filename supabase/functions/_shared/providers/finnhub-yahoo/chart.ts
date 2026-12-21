@@ -16,6 +16,8 @@ const PLAN: Record<Range, { interval: string; chunk: number }> = {
 const INTRADAY = new Set(["5m", "15m", "60m"]);
 
 const round = (n: number) => Math.round(n * 10000) / 10000;
+/** London notiert in Pence (GBp/GBX); wie bei den Kursen (yahooQuote) in Pfund umrechnen (#80). */
+const isPence = (currency: unknown) => currency === "GBp" || currency === "GBX";
 
 /** Yahoo liefert Intraday-Daten nur begrenzt zurück; ist nichts mehr da, ist `more` false. */
 export async function chart(symbol: string, range: Range, before?: number): Promise<Chart> {
@@ -38,6 +40,7 @@ export async function chart(symbol: string, range: Range, before?: number): Prom
   }
   if (!res.ok) throw new Error(`Yahoo chart ${res.status}`);
   const r = (await res.json())?.chart?.result?.[0];
+  const div = isPence(r?.meta?.currency) ? 100 : 1;
   const ts: number[] = r?.timestamp ?? [];
   const q = r?.indicators?.quote?.[0] ?? {};
   const bars: Bar[] = [];
@@ -46,23 +49,24 @@ export async function chart(symbol: string, range: Range, before?: number): Prom
     if (o == null || h == null || l == null || c == null) continue;
     // Doppelte Zeitstempel (Yahoo hängt manchmal den Live-Wert an) überspringen
     if (bars.length && ts[i] <= bars[bars.length - 1].t) continue;
-    bars.push({ t: ts[i], o: round(o), h: round(h), l: round(l), c: round(c), v: q.volume?.[i] ?? 0 });
+    bars.push({ t: ts[i], o: round(o / div), h: round(h / div), l: round(l / div), c: round(c / div), v: q.volume?.[i] ?? 0 });
   }
   const splits = Object.values((r?.events?.splits ?? {}) as Record<string, { date?: number; numerator?: number; denominator?: number }>)
     .filter((x) => x.date && x.numerator && x.denominator && x.numerator / x.denominator > 0)
     .map((x) => ({ t: x.date!, factor: x.numerator! / x.denominator! }))
     .sort((a, b) => a.t - b.t);
   const first = r?.meta?.firstTradeDate as number | undefined;
+  const prev = r?.meta?.chartPreviousClose ?? r?.meta?.previousClose ?? null;
   const earliest = bars[0]?.t ?? before ?? 0;
   return {
     symbol,
     range,
     interval: plan.interval,
     gmtoffset: r?.meta?.gmtoffset ?? 0,
-    prev_close: r?.meta?.chartPreviousClose ?? r?.meta?.previousClose ?? null,
+    prev_close: prev == null ? null : prev / div,
     more: plan.chunk > 0 && bars.length > 0 && (!first || earliest > first + 86400),
     bars,
-    currency: typeof r?.meta?.currency === "string" ? r.meta.currency : null,
+    currency: div === 100 ? "GBP" : typeof r?.meta?.currency === "string" ? r.meta.currency : null,
     splits,
   };
 }
