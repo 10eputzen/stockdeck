@@ -323,7 +323,7 @@ export function PriceChart({
               ) : (
                 price(currency).format(legend.c)
               )}{' '}
-              <span className="muted">{t('detail.volumeShort', { v: compact.format(legend.v) })}</span>
+              <span className="muted legend-vol">{t('detail.volumeShort', { v: compact.format(legend.v) })}</span>
             </>
           ) : (
             ' '
