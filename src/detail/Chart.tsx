@@ -31,6 +31,10 @@ import { dirOf } from '../lib/format'
 import { chartTimes, indexAt } from './chartTime'
 import { loadRange, saveRange } from './chartRange'
 import { asTraded, needsLogScale, splitLabel } from './chartScale'
+import type { AlertRule } from '../lib/alerts'
+import { priceRules } from './alertLines'
+import type { Picked } from './pricePick'
+import { usePricePick } from './usePricePick'
 
 const RANGES: { r: ChartRange; label: string }[] = [
   { r: '1d', label: t('detail.range1d') },
@@ -110,7 +114,19 @@ function paintSeries(s: Series, d: ChartData, bars: Bar[], times: number[]): num
   return base && last != null ? (last - base) / base : null
 }
 
-export function PriceChart({ symbol, currency }: { symbol: string; currency?: string | null }) {
+export function PriceChart({
+  symbol,
+  currency,
+  quote,
+  alerts,
+  onPickAlert,
+}: {
+  symbol: string
+  currency?: string | null
+  quote: number | null
+  alerts: AlertRule[]
+  onPickAlert: (p: Picked) => void
+}) {
   const { t } = useTranslation()
   // Der Chart wird einmal angelegt; die Währung kommt evtl. erst mit dem Kurs
   const curRef = useRef(currency)
@@ -273,6 +289,8 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
     return () => ts.unsubscribeVisibleLogicalRangeChange(onRange)
   }, [symbol])
 
+  const pick = usePricePick({ box, chart, candles, line }, { rules: alerts, quote, candle: kind === 'candle', range, view: loading, onPick: onPickAlert })
+
   const intraday = meta?.intraday ?? true
   return (
     <div className="chartwrap">
@@ -288,7 +306,9 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
       </div>
       <div className="legend">
         <span className="legend-text num">
-          {legend ? (
+          {pick.picking ? (
+            t('detail.pickPrice')
+          ) : legend ? (
             <>
               <span className="muted">{fmtTime(intraday).format(new Date(legend.time * 1000))}</span>{' '}
               {kind === 'candle' ? (
@@ -310,6 +330,13 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
           )}
         </span>
         {change != null && <span className={`legend-chg ${dirOf(change)}`}>{pct.format(change)}</span>}
+        <span className="kind">
+          <button className={pick.picking ? 'active' : ''} aria-pressed={pick.picking} disabled={quote == null} onClick={pick.togglePick} aria-label={t('detail.pickAlert')} title={t('detail.pickAlert')}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0" />
+            </svg>
+          </button>
+        </span>
         <span className="kind" role="group" aria-label={t('detail.chartType')}>
           <button className={kind === 'line' ? 'active' : ''} aria-pressed={kind === 'line'} onClick={() => setKind('line')} title={t('detail.chartLine')}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -325,12 +352,17 @@ export function PriceChart({ symbol, currency }: { symbol: string; currency?: st
           </button>
         </span>
       </div>
-      <div className="chartbox">
+      <div className={pick.picking ? 'chartbox picking' : 'chartbox'}>
         <div ref={box} className="chart" data-testid="chart" />
         {loading && <div className="chart-cover sk" aria-hidden="true" />}
         {error && !loading && <p className="chart-cover msg muted">{t('detail.chartUnavailable')}</p>}
         {!loading && !error && meta?.empty && <p className="chart-cover msg muted">{t('detail.chartNoData')}</p>}
       </div>
+      {priceRules(alerts).length > 0 && (
+        <p className="muted tiny alerts-outside" data-testid="alerts-outside">
+          {pick.outside > 0 ? t('detail.alertsOutside', { count: pick.outside }) : ' '}
+        </p>
+      )}
       <p className="muted tiny">
         {t('detail.chartAttribution')}{' '}
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">

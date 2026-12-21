@@ -1,4 +1,6 @@
 import { AlertDialog } from './Alerts'
+import type { Picked } from './detail/pricePick'
+import { useAlertRules } from './lib/useAlertRules'
 import { PositionTab } from './portfolio/PositionTab'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +50,9 @@ export function Detail({
   const p = profile ?? ownP
   const [tab, setTab] = useState<'chart' | 'news' | 'kennzahlen' | 'signale' | 'position' | 'notizen'>('chart')
   const [ev, setEv] = useState<EarningsEvent | null>()
-  const [alertOpen, setAlertOpen] = useState(false)
+  // true = Dialog über die Glocke, sonst die im Chart gewählte Vorbelegung
+  const [alertOpen, setAlertOpen] = useState<boolean | Picked>(false)
+  const alerts = useAlertRules(symbol)
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -103,7 +107,17 @@ export function Detail({
             {t('detail.addToWatchlist')}
           </button>
         )}
-        {alertOpen && <AlertDialog symbol={symbol} price={q?.price ?? null} currency={q?.currency ?? null} onClose={() => setAlertOpen(false)} />}
+        {alertOpen && (
+          <AlertDialog
+            symbol={symbol}
+            price={q?.price ?? null}
+            currency={q?.currency ?? null}
+            rules={alerts.rules}
+            reload={alerts.reload}
+            initial={alertOpen === true ? undefined : alertOpen}
+            onClose={() => setAlertOpen(false)}
+          />
+        )}
       </div>
       <div className="dprice">
         <span className="big num">{q ? price(q.currency).format(q.price) : <span className="sk sk-text" style={{ width: 120 }} />}</span>
@@ -168,7 +182,7 @@ export function Detail({
         </button>
       </div>
 
-      {tab === 'chart' && <PriceChart key={symbol} symbol={symbol} currency={q?.currency} />}
+      {tab === 'chart' && <PriceChart key={symbol} symbol={symbol} currency={q?.currency} quote={q?.price ?? null} alerts={alerts.rules} onPickAlert={setAlertOpen} />}
       {tab === 'news' && <News symbol={symbol} logo={p?.logo_url} />}
       {tab === 'kennzahlen' && <MetricsView symbol={symbol} price={q?.price} />}
       {tab === 'signale' && <SignalsView symbol={symbol} quote={q} />}
