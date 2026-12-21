@@ -139,6 +139,13 @@
 .pf-hist-ranges { grid-template-columns: repeat(4, minmax(40px, 1fr)); }
 .pf-hist-ranges button { min-height: 30px; padding: 0 8px; }
 /* Feste Höhe: beim Laden springt nichts */
+.pf-dates { display: grid; gap: 4px; padding: 12px 14px; text-align: left; white-space: normal; }
+.pf-dates .mh2, .pf-dates p { margin: 0; }
+.pf-date-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pf-date-row:hover { background: var(--hover); }
+.pf-date-row .num { font-size: 0.85rem; white-space: nowrap; }
+.pf-date-name { display: grid; min-width: 0; }
+.pf-date-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-bench-pick { display: flex; gap: 6px; align-items: center; margin: 0; }
 .pf-bench-pick select { min-height: 30px; width: auto; padding: 0 8px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); }
 .pf-hist { grid-template-columns: minmax(0, 1fr); white-space: normal; }

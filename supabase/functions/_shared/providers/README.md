@@ -25,6 +25,7 @@ Rules for the methods:
 
 - Each call fetches fresh data; do not cache. The shared modules cache quotes for 60 s, profiles for 30 days, earnings for 24 h, signals for 12 h, charts and news for minutes.
 - Return empty values for what the provider does not offer: `null` from `quote`, `earnings` and `profile` fields, `[]` from `search` and `news`, `NO_SIGNALS` from `signals`, `{ found: [null, …], complete: true }` from `isins`. Throw only on real fetch errors.
+- `dividends(symbol)` returns only announced future ex and pay dates (never guessed) plus the last payment, or `null` if the provider has no dividend data.
 - `search(query)` should also accept ISINs and, if the provider can, German WKNs.
 - `dayChanges(symbols)` feeds the market map: price, previous close and quote time for many US symbols at once; return `[]` if the provider has none (the map then shows an empty state). `profile().shares_out` is the number of shares outstanding (absolute), `null` if unknown.
 - Symbols follow `SYMBOL_RE`: US tickers as `AAPL` or `BRK.B`, other exchanges with a Yahoo-style suffix (`SAP.DE`, `VOD.L`), crypto as pair (`BTC-EUR`). Map them to the provider's own notation inside the provider.

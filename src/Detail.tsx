@@ -17,6 +17,7 @@ import { Logo } from './ui/Logo'
 import { withExt } from './lib/extQuote'
 import { isCrypto } from './lib/symbols'
 import { dirOf } from './lib/format'
+import { DividendLine } from './detail/DividendLine'
 import { EarningsText, MetricsView } from './detail/Metrics'
 import { SignalsView } from './detail/Signals'
 import { PriceChart } from './detail/Chart'
@@ -154,6 +155,7 @@ export function Detail({
             )}
           </span>
         )}
+        {!isCrypto(symbol) && <DividendLine key={symbol} symbol={symbol} />}
       </div>
 
       <div className="subtabs" role="tablist" aria-label={t('detail.viewTabs')}>
