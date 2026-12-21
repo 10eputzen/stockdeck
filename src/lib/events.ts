@@ -26,7 +26,7 @@ export const HOUR_LABEL: Record<string, string> = {
 
 /** Kurztext für die Listenzeile, nur wenn die Zahlen in höchstens 14 Tagen kommen. */
 export function earningsBadge(ev: EarningsEvent | undefined, now = new Date()): string | null {
-  if (!ev?.next_date) return null
+  if (!ev?.next_date || ev.estimated) return null
   const days = daysUntil(ev.next_date, now)
   if (days < 0 || days > 14) return null
   if (days === 0) return t('common.earningsToday')
@@ -37,12 +37,14 @@ export function earningsBadge(ev: EarningsEvent | undefined, now = new Date()): 
 /** Nächster Termin für die Spalte, z. B. „Di. 17.11.“; vergangene Termine zählen nicht. */
 export function earningsShort(ev: EarningsEvent | undefined, now = new Date()): string | null {
   if (!ev?.next_date || daysUntil(ev.next_date, now) < 0) return null
-  return colDate.format(toDate(ev.next_date)).replace(',', '')
+  const date = colDate.format(toDate(ev.next_date)).replace(',', '')
+  return ev.estimated ? `~${date}` : date
 }
 
 /** Langtext für die Detailseite, z. B. „Di., 17. November 2026, nach Börsenschluss“. */
 export function earningsLong(ev: EarningsEvent): string {
-  const when = long.format(toDate(ev.next_date!))
+  const day = long.format(toDate(ev.next_date!))
+  const when = ev.estimated ? t('common.earningsExpected', { date: day }) : day
   return ev.hour ? `${when}, ${HOUR_LABEL[ev.hour]}` : when
 }
 

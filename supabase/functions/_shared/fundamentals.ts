@@ -19,6 +19,7 @@ async function fetchEvent(symbol: string): Promise<EarningsEvent> {
     fiscal_year: null,
     eps_estimate: null,
     revenue_estimate: null,
+    estimated: false,
     ...next,
     fetched_at: new Date().toISOString(),
   };
@@ -55,12 +56,14 @@ export async function getEvents(admin: SupabaseClient, input: unknown[]): Promis
 
 const metricCache = new Map<string, { until: number; value: Metrics }>();
 
-/** Kennzahlen eines Werts, 12 h im Speicher der Function gemerkt. */
+/** Kennzahlen eines Werts, 12 h im Speicher der Function gemerkt (ohne Kennzahlen 10 min). */
 export async function getMetrics(symbol: string): Promise<Metrics> {
   const hit = metricCache.get(symbol);
   if (hit && hit.until > Date.now()) return hit.value;
   const value = await provider().metrics(symbol);
   if (metricCache.size > 500) metricCache.clear();
-  metricCache.set(symbol, { until: Date.now() + 12 * 3600_000, value });
+  // Nur die Spanne (Kennzahlen gedrosselt): bald neu versuchen
+  const ttl = value.source === "yahoo-range" ? 10 * 60_000 : 12 * 3600_000;
+  metricCache.set(symbol, { until: Date.now() + ttl, value });
   return value;
 }

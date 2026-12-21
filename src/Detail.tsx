@@ -13,7 +13,7 @@ import {
 } from './lib/supabase'
 import { Logo } from './ui/Logo'
 import { withExt } from './lib/extQuote'
-import { isUs } from './lib/symbols'
+import { isCrypto } from './lib/symbols'
 import { dirOf } from './lib/format'
 import { EarningsText, MetricsView } from './detail/Metrics'
 import { SignalsView } from './detail/Signals'
@@ -71,7 +71,7 @@ export function Detail({
     }
   }, [symbol, profile])
   useEffect(() => {
-    if (!isUs(symbol)) return
+    if (isCrypto(symbol)) return
     let live = true
     fetchEvents([symbol]).then((r) => live && setEv(r[0] ?? null), () => live && setEv(null))
     return () => {
@@ -129,7 +129,7 @@ export function Detail({
             ' '
           )}
         </span>
-        {isUs(symbol) && (
+        {!isCrypto(symbol) && (
           <span className="muted earn-line" data-testid="earnings">
             {ev === undefined ? (
               <span className="sk sk-text" style={{ width: 260 }} />

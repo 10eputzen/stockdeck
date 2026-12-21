@@ -1,14 +1,21 @@
-// Quartalstermine und Kennzahlen: US-Werte über Finnhub (Free-Plan), andere Börsen nur das,
-// was Yahoos Chartdaten liefern (52-Wochen-Spanne).
+// Quartalstermine und Kennzahlen: US-Werte über Finnhub (Free-Plan), andere Börsen über Yahoo
+// (quoteSummary, dazu die 52-Wochen-Spanne aus den Chartdaten).
 import type { EarningsEvent, Metrics } from "../types.ts";
 import { isUsSymbol, yahooQuote } from "./yahoo.ts";
 import { finnhub, num } from "./finnhub.ts";
+import { isCryptoSymbol } from "./crypto.ts";
+import { summary, summaryEarnings, summaryFigures } from "./summary.ts";
 
 const EVENT_HORIZON_DAYS = 120;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export async function earnings(symbol: string): Promise<Omit<EarningsEvent, "symbol" | "fetched_at"> | null> {
-  if (!isUsSymbol(symbol)) return null;
+  if (isCryptoSymbol(symbol)) return null;
+  if (!isUsSymbol(symbol)) {
+    // Ein fehlgeschlagener Abruf wirft, damit getEvents() ihn nicht als „kein Termin“ speichert
+    const s = await summary(symbol);
+    return s ? summaryEarnings(s) : null;
+  }
   const now = new Date();
   const to = new Date(now.getTime() + EVENT_HORIZON_DAYS * 86400_000);
   const r = await finnhub("/calendar/earnings", { from: day(now), to: day(to), symbol: symbol.replace(".", "-") });
@@ -24,6 +31,7 @@ export async function earnings(symbol: string): Promise<Omit<EarningsEvent, "sym
     fiscal_year: num(next.year),
     eps_estimate: num(next.epsEstimate),
     revenue_estimate: num(next.revenueEstimate),
+    estimated: false,
   };
 }
 
@@ -78,5 +86,14 @@ export async function metrics(symbol: string): Promise<Metrics> {
       source: "finnhub",
     };
   }
-  return { symbol, ...EMPTY, ...(await yahooRange(symbol)), source: "yahoo" };
+  const range = { symbol, ...EMPTY, ...(await yahooRange(symbol)) };
+  // Krypto hat keine Kennzahlen; das ist kein Ausfall
+  if (isCryptoSymbol(symbol)) return { ...range, source: "yahoo" };
+  try {
+    const s = await summary(symbol);
+    return { ...range, ...(s ? summaryFigures(s) : {}), source: "yahoo" };
+  } catch (e) {
+    console.error("summary", symbol, e);
+    return { ...range, source: "yahoo-range" };
+  }
 }

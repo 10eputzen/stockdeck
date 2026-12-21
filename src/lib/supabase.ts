@@ -162,6 +162,7 @@ export type EarningsEvent = {
   fiscal_year: number | null
   eps_estimate: number | null
   revenue_estimate: number | null
+  estimated?: boolean
 }
 
 /** Nächster Quartalstermin je Symbol (Server-Cache 24 h). */
@@ -221,7 +222,7 @@ export type Metrics = {
   revenue_growth: number | null
   eps_growth: number | null
   roe: number | null
-  source: 'finnhub' | 'yahoo'
+  source: 'finnhub' | 'yahoo' | 'yahoo-range'
 }
 
 export const fetchMetrics = (symbol: string) =>
