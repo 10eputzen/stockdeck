@@ -70,7 +70,7 @@ describe('#74 throttled summary', () => {
     vi.stubGlobal('fetch', async (input: string | URL) => {
       const url = String(input)
       if (url.includes('/v8/finance/chart/')) return new Response(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: 190, currency: 'EUR', fiftyTwoWeekHigh: 260, fiftyTwoWeekLow: 150 } }] } }))
-      if (url.includes('fc.yahoo.com')) return new Response('', { headers: { 'set-cookie': 'A=1' } })
+      if (new URL(url).hostname === 'fc.yahoo.com') return new Response('', { headers: { 'set-cookie': 'A=1' } })
       return new Response('Too Many Requests', { status: 429 })
     })
     expect(await provider.metrics('SAP.DE')).toMatchObject({ source: 'yahoo-range', week52_high: 260, pe: null })
