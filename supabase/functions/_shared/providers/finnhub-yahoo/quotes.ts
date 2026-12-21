@@ -4,13 +4,16 @@ import { SYMBOL_RE, type DayChange, type ProfileData, type Quote, type SearchRes
 import { isUsSymbol, yahooFetch, yahooQuote, yahooSearch, yahooSymbol } from "./yahoo.ts";
 import { coinProfile, cryptoHits, cryptoName, cryptoQuery, isCryptoSymbol } from "./crypto.ts";
 import { finnhub } from "./finnhub.ts";
+import { wknHits, wknQuery } from "./wkn.ts";
 
 export async function search(query: string): Promise<SearchResult[]> {
   const q = query.trim().slice(0, 40);
   if (!q) return [];
   // „btc-usdt“, „BTCUSDT“: Yahoo kennt nur „btc“, das Dollar-Paar kommt dann zuerst
   const pair = cryptoQuery(q);
-  const [us, yahoo] = await Promise.all([
+  const wkn = wknQuery(q);
+  const [byWkn, us, yahoo] = await Promise.all([
+    wkn ? wknHits(wkn) : Promise.resolve([] as SearchResult[]),
     pair ? Promise.resolve([] as SearchResult[]) : finnhub("/search", { q, exchange: "US" })
       .then((data) =>
         (data.result ?? [])
@@ -28,7 +31,8 @@ export async function search(query: string): Promise<SearchResult[]> {
   // Sucht jemand nach einem Coin („btc“, „solana“), stehen die Kryptopaare oben, sonst unter den Aktien
   const coinFirst = !!pair || yahoo[0]?.type === "CRYPTOCURRENCY";
   const seen = new Set<string>();
-  return (coinFirst ? [...crypto, ...us.slice(0, 7), ...extra] : [...us.slice(0, 7), ...crypto, ...extra])
+  const ranked = coinFirst ? [...crypto, ...us.slice(0, 7), ...extra] : [...us.slice(0, 7), ...crypto, ...extra];
+  return [...byWkn, ...ranked]
     .filter((r) => !seen.has(r.symbol) && seen.add(r.symbol))
     .slice(0, 12);
 }

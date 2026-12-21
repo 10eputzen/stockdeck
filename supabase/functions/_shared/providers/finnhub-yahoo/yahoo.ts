@@ -82,34 +82,52 @@ const DE_EXCH: [string, string][] = [["GY", ".DE"], ["GR", ".DE"], ["GF", ".F"],
 
 type Figi = { ticker?: string; exchCode?: string; name?: string };
 
-/** OpenFIGI ohne Schlüssel: bis 10 ISINs je Abfrage, 25 Abfragen pro Minute. null = Limit erreicht. */
-export async function figiBatch(isins: string[]): Promise<Map<string, Figi[]> | null> {
+/** OpenFIGI ohne Schlüssel: bis 10 Kennungen (ISIN, WKN) je Abfrage, 25 Abfragen pro Minute. null = Limit erreicht. */
+export async function figiBatch(ids: string[], idType: "ID_ISIN" | "ID_WERTPAPIER" = "ID_ISIN"): Promise<Map<string, Figi[]> | null> {
   const res = await fetch("https://api.openfigi.com/v3/mapping", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(isins.map((idValue) => ({ idType: "ID_ISIN", idValue }))),
+    body: JSON.stringify(ids.map((idValue) => ({ idType, idValue }))),
   });
   if (res.status === 429) return null;
   if (!res.ok) throw new Error(`openfigi ${res.status}`);
   const data = (await res.json()) as { data?: Figi[] }[];
-  return new Map(isins.map((isin, i) => [isin, data[i]?.data ?? []]));
+  return new Map(ids.map((id, i) => [id, data[i]?.data ?? []]));
+}
+
+export type Listing = { symbol: string; name: string | null };
+
+/**
+ * Notierungen aus einer OpenFIGI-Antwort: der US-Ticker (nur bei echter Börsennotiz; reine OTC-Werte
+ * wie UV oder PQ haben bei Finnhub/Yahoo keinen Kurs) und die deutschen Kandidaten, Xetra zuerst.
+ */
+export function figiListings(data: Figi[]): { us: Listing | null; german: Listing[] } {
+  const pick = (code: string) => data.find((d) => d.exchCode === code && d.ticker);
+  const usListed = data.some((d) => /^U[A-Z]$/.test(d.exchCode ?? "") && d.exchCode !== "US" && d.exchCode !== "UV");
+  const us = usListed ? pick("US") : undefined;
+  const german = DE_EXCH.flatMap(([code, suffix]) => {
+    const d = pick(code);
+    return d ? [{ symbol: (d.ticker!.replace("/", "-") + suffix).toUpperCase(), name: d.name ?? null }] : [];
+  });
+  return { us: us ? { symbol: us.ticker!.replace("/", ".").toUpperCase(), name: us.name ?? null } : null, german };
+}
+
+/** Der erste deutsche Kandidat, für den es einen Kurs gibt. */
+export async function firstQuoted(candidates: Listing[]): Promise<Listing | null> {
+  for (const c of candidates) {
+    if (await yahooQuote(c.symbol).catch(() => null)) return c;
+  }
+  return null;
 }
 
 /** ISIN → Kurssymbol: US-ISIN → US-Ticker, sonst bevorzugt Xetra (EUR). Fallback Yahoo-Suche. */
 export async function resolveIsin(isin: string, figi?: Figi[]): Promise<{ symbol: string; name: string | null } | null> {
   try {
     const data = figi ?? (await figiBatch([isin]))?.get(isin) ?? [];
-    const pick = (code: string) => data.find((d) => d.exchCode === code && d.ticker);
-    // US-Ticker nur bei echter Börsennotiz; reine OTC-Werte (UV, PQ) haben bei Finnhub/Yahoo keinen Kurs
-    const usListed = data.some((d) => /^U[A-Z]$/.test(d.exchCode ?? "") && d.exchCode !== "US" && d.exchCode !== "UV");
-    const us = isin.startsWith("US") && usListed ? pick("US") : undefined;
-    if (us) return { symbol: us.ticker!.replace("/", ".").toUpperCase(), name: us.name ?? null };
-    for (const [code, suffix] of DE_EXCH) {
-      const d = pick(code);
-      if (!d) continue;
-      const symbol = (d.ticker!.replace("/", "-") + suffix).toUpperCase();
-      if (await yahooQuote(symbol).catch(() => null)) return { symbol, name: d.name ?? null };
-    }
+    const { us, german } = figiListings(data);
+    if (isin.startsWith("US") && us) return us;
+    const de = await firstQuoted(german);
+    if (de) return de;
   } catch (e) {
     console.error("openfigi", isin, e);
   }
