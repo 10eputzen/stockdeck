@@ -12,10 +12,10 @@ export const TOOLS = [
   {
     name: "search_stock",
     description:
-      "Sucht Aktien, ETFs und Kryptowerte nach Name oder Ticker (z. B. 'nvidia', 'SAP', 'bitcoin'). Liefert Ticker und Name; Krypto kommt als Euro- und Dollar-Paar (BTC-EUR, BTC-USD); 'btc-usdt' findet das Dollar-Paar. Vor add_stock nutzen, wenn der Ticker unklar ist.",
+      "Sucht Aktien, ETFs und Kryptowerte nach Name, Ticker, ISIN oder WKN (z. B. 'nvidia', 'SAP', 'bitcoin', '703000'). Liefert Ticker und Name; Krypto kommt als Euro- und Dollar-Paar (BTC-EUR, BTC-USD); 'btc-usdt' findet das Dollar-Paar. Vor add_stock nutzen, wenn der Ticker unklar ist.",
     inputSchema: {
       type: "object",
-      properties: { query: { type: "string", description: "Firmenname oder Ticker" } },
+      properties: { query: { type: "string", description: "Firmenname, Ticker, ISIN oder WKN" } },
       required: ["query"],
       additionalProperties: false,
     },

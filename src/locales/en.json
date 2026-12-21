@@ -105,7 +105,7 @@
     "displaySection": "Display",
     "displayedValues": "Displayed values",
     "signOut": "Sign out",
-    "searchPlaceholder": "Search stock, e.g. AAPL",
+    "searchPlaceholder": "Name, ticker, ISIN or WKN",
     "searchLabel": "Search stock",
     "inList": "in list",
     "moveGroupAria": "Move group {{name}}",
