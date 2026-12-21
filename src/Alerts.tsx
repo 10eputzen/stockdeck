@@ -14,6 +14,7 @@ import {
   type AlertRule,
   type PushState,
 } from './lib/alerts'
+import type { Picked } from './detail/pricePick'
 import { isoDate } from './lib/format'
 import { supabase } from './lib/supabase'
 
@@ -217,31 +218,37 @@ export function AlertDialog({
   symbol,
   price,
   currency,
+  rules,
+  reload,
+  initial,
   onClose,
 }: {
   symbol: string
   price: number | null
   currency: string | null
+  rules: AlertRule[]
+  reload: () => void
+  /** Vorbelegung aus dem Chart */
+  initial?: Picked
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [rules, setRules] = useState<AlertRule[]>([])
-  const [kind, setKind] = useState<AlertKind>('price_above')
-  const [value, setValue] = useState(price ? String(Math.round(price * 1.1 * 100) / 100).replace('.', ',') : '')
+  const [kind, setKind] = useState<AlertKind>(initial?.kind ?? 'price_above')
+  const [value, setValue] = useState(
+    initial
+      ? initial.threshold.toLocaleString('de-DE', { useGrouping: false, maximumFractionDigits: 8 })
+      : price
+        ? String(Math.round(price * 1.1 * 100) / 100).replace('.', ',')
+        : '',
+  )
   const [error, setError] = useState<string | null>(null)
   const [push, setPush] = useState<PushState | null>(null)
 
-  const load = useCallback(async () => {
-    const { data } = await supabase.from('alert_rules').select(RULE_COLS).eq('symbol', symbol).order('created_at')
-    setRules((data ?? []) as AlertRule[])
-  }, [symbol])
-
   useEffect(() => {
     dialog.current?.showModal()
-    load()
     pushState().then(setPush).catch(() => setPush('unsupported'))
-  }, [load])
+  }, [])
 
   function pick(k: AlertKind) {
     setKind(k)
@@ -255,12 +262,12 @@ export function AlertDialog({
     if (!Number.isFinite(n) || n <= 0) return setError(t('detail.enterPositiveValue'))
     const { error } = await supabase.from('alert_rules').insert({ symbol, kind, threshold: n })
     if (error) return setError(error.message)
-    load()
+    reload()
   }
 
   async function remove(r: AlertRule) {
     await supabase.from('alert_rules').delete().eq('id', r.id)
-    load()
+    reload()
   }
 
   return (
