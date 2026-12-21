@@ -65,7 +65,7 @@ export function BenchmarkRows({
     )
   }
   return (
-    <div className="pf-bench small num">
+    <div className="pf-bench small">
       {name && (
         <p className="pf-bench-result" data-testid="pf-bench">
           {compared()}
