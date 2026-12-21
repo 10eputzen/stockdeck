@@ -83,7 +83,8 @@ function useFxHistory(from: string | null, currencies: string[]) {
  * und rechnet daraus Wert und Einstand je Handelstag. Der letzte Punkt nutzt die Live-Kurse.
  */
 export function useHistory(userId: string, txs: Transaction[] | undefined, fx: FxRates | undefined, quotes: Record<string, Quote> | undefined, methods?: CostMethods) {
-  const key = `pfhist2:${userId}`
+  // pfhist3: ältere Einträge enthalten Londoner Kurse in Pence (#80)
+  const key = `pfhist3:${userId}`
   const [series, setSeries] = useState<Record<string, Series> | null>(() => readCache<Stored>(key)?.series ?? null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)

@@ -97,6 +97,18 @@ describe('default provider (Finnhub + Yahoo)', () => {
     expect(calls.some((u) => u.includes('finnhub'))).toBe(false)
   })
 
+  it('converts chart prices in pence to pounds, like the quote (#80)', async () => {
+    const quote = { open: [120], high: [126], low: [119], close: [125], volume: [1000] }
+    const body = (currency: string) => ({
+      chart: { result: [{ meta: { currency, gmtoffset: 0, chartPreviousClose: 118 }, timestamp: [1764000000], indicators: { quote: [quote] } }] },
+    })
+    stubFetch([[/chart\/VOD\.L/, body('GBp')], [/chart\/SAP\.DE/, body('EUR')]])
+    expect(await PROVIDERS.default.chart('VOD.L', '1y')).toMatchObject({
+      currency: 'GBP', prev_close: 1.18, bars: [{ o: 1.2, h: 1.26, l: 1.19, c: 1.25, v: 1000 }],
+    })
+    expect(await PROVIDERS.default.chart('SAP.DE', '1y')).toMatchObject({ currency: 'EUR', prev_close: 118, bars: [{ c: 125 }] })
+  })
+
   it('reads price and previous close of many symbols for the market map, skipping unknown ones', async () => {
     stubFetch([
       [/chart\/AAPL\?/, { chart: { result: [{ meta: { regularMarketPrice: 200, chartPreviousClose: 198, regularMarketTime: 1764000000 } }] } }],

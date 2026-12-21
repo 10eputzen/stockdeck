@@ -47,7 +47,7 @@ export type Chart = {
   /** Gibt es ältere Daten, die man nachladen kann? */
   more: boolean;
   bars: Bar[];
-  /** Währung der Kurse (z. B. USD, EUR, GBp) */
+  /** Währung der Kurse (z. B. USD, EUR, GBP); Pence rechnet der Anbieter in Pfund um */
   currency?: string | null;
   /** Splits im Zeitraum (Unix-Sekunden, Faktor neu/alt); die Kurse sind darum schon bereinigt. */
   splits?: { t: number; factor: number }[];
