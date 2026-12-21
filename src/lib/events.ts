@@ -48,6 +48,10 @@ export function earningsLong(ev: EarningsEvent): string {
   return ev.hour ? `${when}, ${HOUR_LABEL[ev.hour]}` : when
 }
 
+const numeric = new Intl.DateTimeFormat(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' })
+export const shortDate = (iso: string) => numeric.format(toDate(iso))
+export const longDate = (iso: string) => long.format(toDate(iso))
+
 const compact = new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 })
 
 /** Große Beträge kurz: 111,4 Mrd. */

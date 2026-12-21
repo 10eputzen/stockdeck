@@ -47,7 +47,7 @@ describe('default provider (Finnhub + Yahoo)', () => {
   it('implements every method of the interface', () => {
     const p = PROVIDERS.default
     expect(p.id).toBe('default')
-    for (const m of ['quote', 'search', 'chart', 'news', 'profile', 'earnings', 'metrics', 'signals', 'isins', 'dayChanges'] as const) {
+    for (const m of ['quote', 'search', 'chart', 'news', 'profile', 'earnings', 'metrics', 'dividends', 'signals', 'isins', 'dayChanges'] as const) {
       expect(typeof p[m]).toBe('function')
     }
   })

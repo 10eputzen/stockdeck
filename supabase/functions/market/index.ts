@@ -9,6 +9,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getProfiles, getQuotes, searchSymbols, SYMBOL_RE } from "../_shared/finnhub.ts";
 import { getChart, getNewsPage, isRange, NEWS_PAGE } from "../_shared/history.ts";
+import { getDividends } from "../_shared/dividends.ts";
 import { getEvents, getMetrics } from "../_shared/fundamentals.ts";
 import { getFx, getFxSeries, resolveIsins } from "../_shared/portfolio.ts";
 import { getSignals } from "../_shared/signals.ts";
@@ -85,6 +86,11 @@ Deno.serve(async (req) => {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       const symbols = Array.isArray(body.symbols) ? body.symbols.slice(0, MAX_SYMBOLS) : [];
       return json({ events: await getEvents(admin, symbols) });
+    }
+    if (body.action === "dividends") {
+      const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const symbols = Array.isArray(body.symbols) ? body.symbols.slice(0, MAX_SYMBOLS) : [];
+      return json({ dividends: await getDividends(admin, symbols) });
     }
     if (body.action === "signals") {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

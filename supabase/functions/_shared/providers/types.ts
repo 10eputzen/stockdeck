@@ -69,6 +69,16 @@ export type EarningsEvent = {
   fetched_at: string;
 };
 
+/** Angekündigte Dividendentermine (nur künftige, sonst null) und die letzte Zahlung je Aktie. */
+export type DividendInfo = {
+  ex_date: string | null;
+  pay_date: string | null;
+  last_amount: number | null;
+  last_date: string | null;
+  /** Kurswährung; Pence sind in Pfund umgerechnet */
+  currency: string | null;
+};
+
 export type Metrics = {
   symbol: string;
   currency: string | null;
@@ -135,6 +145,8 @@ export interface MarketProvider {
   /** Nächster Quartalstermin; `null` ohne Termin */
   earnings(symbol: string): Promise<Omit<EarningsEvent, "symbol" | "fetched_at"> | null>;
   metrics(symbol: string): Promise<Metrics>;
+  /** `null`, wenn der Anbieter keine Dividendendaten hat (oder der Wert keine haben kann) */
+  dividends(symbol: string): Promise<DividendInfo | null>;
   signals(symbol: string): Promise<SignalData>;
   /** Bis zu 10 ISINs auf Kurssymbole abbilden */
   isins(isins: string[]): Promise<IsinResult>;

@@ -204,6 +204,18 @@ export const fetchSignals = (symbols: string[]) =>
 export const fetchEvents = (symbols: string[]) =>
   market<{ events: EarningsEvent[] }>({ action: 'events', symbols }).then((d) => d.events)
 
+export type Dividend = {
+  symbol: string
+  ex_date: string | null
+  pay_date: string | null
+  last_amount: number | null
+  last_date: string | null
+  currency: string | null
+}
+
+export const fetchDividends = (symbols: string[]) =>
+  market<{ dividends: Dividend[] }>({ action: 'dividends', symbols }).then((d) => d.dividends)
+
 export type Metrics = {
   symbol: string
   currency: string | null

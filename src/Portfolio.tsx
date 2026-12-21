@@ -22,6 +22,7 @@ import {
   type Transaction,
 } from './lib/supabase'
 import { AnalysisCard } from './portfolio/AnalysisCard'
+import { DatesCard } from './portfolio/DatesCard'
 import { HistoryCard } from './portfolio/HistoryCard'
 import { ActivityTab } from './portfolio/ActivityTab'
 import { TaxTab } from './portfolio/TaxTab'
@@ -342,6 +343,7 @@ export function PortfolioPage({
       {data && view && data.portfolios.length > 0 && (
         <AnalysisCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} txs={data.txs} fx={data.fx} onOpen={onOpen} />
       )}
+      {data && view && data.portfolios.length > 0 && <DatesCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} fx={data.fx} onOpen={onOpen} />}
       {archivedDepots.length > 0 && <ArchivedDepots depots={archivedDepots} onRestore={(p) => setArchived(p, false)} />}
       {data && data.portfolios.length > 0 && (
         <p className="muted small">{t('portfolio.valuationNote')}</p>
