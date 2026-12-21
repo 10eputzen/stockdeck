@@ -68,3 +68,4 @@
 .notes { display: grid; gap: 6px; }
 .notes-text { width: 100%; min-height: 260px; resize: vertical; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; line-height: 1.5; }
 .notes-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 430px) { .legend-vol { display: none; } }
