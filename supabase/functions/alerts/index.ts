@@ -4,12 +4,14 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { getQuotes } from "../_shared/finnhub.ts";
+import { getCloses } from "../_shared/closes.ts";
 import { getEvents } from "../_shared/fundamentals.ts";
 import { fetchAllRows } from "../_shared/pagedRows.ts";
 import { getFx } from "../_shared/portfolio.ts";
 import { holdings, type Tx } from "../_shared/positions.ts";
 import { isAllowedOrigin } from "../_shared/cors.ts";
 import { berlinNow, earningsSymbols, evaluateRules, rulesOfAllowedUsers, type Earnings, type Push, type Quote, type Rule } from "./evaluate.ts";
+import { evaluateMoves, mismatched, moveSymbols, type RecentMove } from "./moves.ts";
 import { asLang, TEXTS, type Lang } from "./texts.ts";
 
 
@@ -54,6 +56,18 @@ async function listAllowedEmails(admin: SupabaseClient): Promise<string[]> {
   return (data ?? []).map((a) => a.email as string);
 }
 
+/** Bewegung über mehrere Tage: Schlusskurse laden, bei Unstimmigkeit (Split) einmal nachladen. */
+async function moves(admin: SupabaseClient, rules: Rule[], symbols: string[], quotes: Record<string, Quote>, langOf: Map<string, Lang>, watchlists: Map<string, string[]>) {
+  const closes = await getCloses(admin, symbols);
+  const stale = symbols.filter((s) => quotes[s] && closes[s] && mismatched(quotes[s], closes[s]));
+  Object.assign(closes, await getCloses(admin, stale, true));
+  const since = new Date(Date.now() - 90 * 864e5).toISOString();
+  const recent = await fetchAllRows((from, to) =>
+    admin.from("alert_events").select("id, rule_id, symbol, created_at").eq("kind", "change_pct_days").gte("created_at", since).order("id").range(from, to)
+  );
+  return evaluateMoves({ rules, quotes, closes, recent: recent as RecentMove[], langOf, watchlists });
+}
+
 async function run(admin: SupabaseClient) {
   const { date: today } = berlinNow();
   const { data: rules, error } = await admin.from("alert_rules").select("id, user_id, kind, symbol, threshold, params").eq("active", true);
@@ -83,7 +97,19 @@ async function run(admin: SupabaseClient) {
   const fx = txByUser.size ? (await getFx()).rates : {};
   const userHoldings = new Map([...txByUser].map(([u, txs]) => [u, { hs: holdings(txs, fx), txs }]));
 
-  const symbols = new Set<string>();
+  // Watchlists der Nutzer mit einer Watchlist-Regel (Quartalszahlen, Bewegung über mehrere Tage)
+  const earningsRules = all.filter((r) => r.kind === "earnings_tomorrow");
+  const moveRules = all.filter((r) => r.kind === "change_pct_days");
+  const watchlists = new Map<string, string[]>();
+  const wlUsers = [...new Set([...earningsRules, ...moveRules].filter((r) => !r.symbol).map((r) => r.user_id))];
+  if (wlUsers.length) {
+    const { data: items, error: wlErr } = await admin.from("watchlist_items").select("user_id, symbol").in("user_id", wlUsers).limit(20000);
+    if (wlErr) throw wlErr;
+    for (const i of items ?? []) watchlists.set(i.user_id, [...(watchlists.get(i.user_id) ?? []), i.symbol]);
+  }
+  const moveSyms = [...new Set(moveRules.flatMap((r) => moveSymbols(r, watchlists)))];
+
+  const symbols = new Set<string>(moveSyms);
   for (const r of all) if (r.symbol && r.kind !== "earnings_tomorrow") symbols.add(r.symbol);
   for (const { hs } of userHoldings.values()) for (const h of hs) if (h.quantity > 1e-6) symbols.add(h.symbol);
   const quotes: Record<string, Quote> = {};
@@ -95,20 +121,12 @@ async function run(admin: SupabaseClient) {
   const { data: subLangs } = await admin.from("push_subscriptions").select("user_id, lang").order("created_at", { ascending: true });
   for (const s of subLangs ?? []) langOf.set(s.user_id, asLang(s.lang));
 
-  // Quartalszahlen: Watchlists der Nutzer mit Watchlist-Regel, Termine aus symbol_events (24 h gecacht)
-  const earningsRules = all.filter((r) => r.kind === "earnings_tomorrow");
-  const watchlists = new Map<string, string[]>();
-  const wlUsers = [...new Set(earningsRules.filter((r) => !r.symbol).map((r) => r.user_id))];
-  if (wlUsers.length) {
-    const { data: items, error: wlErr } = await admin.from("watchlist_items").select("user_id, symbol").in("user_id", wlUsers).limit(20000);
-    if (wlErr) throw wlErr;
-    for (const i of items ?? []) watchlists.set(i.user_id, [...(watchlists.get(i.user_id) ?? []), i.symbol]);
-  }
   const earnings: Record<string, Earnings> = {};
   const earningsSyms = [...new Set(earningsRules.flatMap((r) => earningsSymbols(r, watchlists)))];
   if (earningsSyms.length) for (const e of await getEvents(admin, earningsSyms)) earnings[e.symbol] = e;
 
   const { events, oneShot } = evaluateRules({ rules: all, quotes, userHoldings, fx, today, langOf, earnings, watchlists });
+  if (moveRules.length) events.push(...await moves(admin, moveRules, moveSyms, quotes, langOf, watchlists));
 
   let fired = 0;
   for (const e of events) {

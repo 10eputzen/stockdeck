@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- New alert "moved by x % within n trading days", per stock or for the whole watchlist. Needs the migration `20261221100000_move_alert` (deploy it first) and the updated `alerts` function (#77).
 - Active price alerts appear as lines in the stock chart, and a price picked in the chart (bell button, or right-click on desktop) opens the alert dialog prefilled (#76).
 - Portfolio history: optional comparison that puts the same money into an index fund (MSCI World, S&P 500, DAX, FTSE All-World) on the same days, and the largest drop in the chosen range (#75).
 - Stocks outside the US show key figures and the next earnings date (from Yahoo); uncertain dates read "expected" and send no push. Needs the migration `20261221000000_event_estimated` (deploy it first) and the updated `market`, `mcp` and `alerts` functions (#74).

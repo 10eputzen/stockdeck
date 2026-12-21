@@ -1,4 +1,4 @@
-import { LOCALE } from './i18n'
+import { LOCALE, t } from './i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { parseNum } from './lib/csv'
@@ -18,12 +18,19 @@ import type { Picked } from './detail/pricePick'
 import { isoDate } from './lib/format'
 import { supabase } from './lib/supabase'
 
+const MOVE_DAYS = 5
+const MOVE_PCT = 8
+
 const fmt = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 4 })
 const when = (iso: string) =>
   new Date(iso).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 function ruleText(r: AlertRule) {
   if (r.kind === 'earnings_tomorrow') return KIND_LABEL[r.kind]
+  if (r.kind === 'change_pct_days') {
+    const sign = r.params.dir === 'up' ? '+' : r.params.dir === 'both' ? '±' : '−'
+    return t('common.alertMoveRule', { pct: `${sign}${fmt(r.threshold)}`, count: r.params.days ?? 5 })
+  }
   if (r.kind === 'change_pct_day') return `${KIND_LABEL[r.kind]}${fmt(r.threshold)} %`
   return `${KIND_LABEL[r.kind]} ${fmt(r.threshold)}`
 }
@@ -94,6 +101,15 @@ export function AlertsSection({ onToast, onOpen }: { onToast: (t: string) => voi
     if (error) onToast(t('detail.saveFailed'))
     load()
   }
+  const moveAll = rules.find((r) => r.kind === 'change_pct_days' && !r.symbol)
+
+  async function toggleMove(on: boolean) {
+    const { error } = on
+      ? await supabase.from('alert_rules').insert({ kind: 'change_pct_days', symbol: null, threshold: MOVE_PCT, params: { days: MOVE_DAYS, dir: 'down' } })
+      : await supabase.from('alert_rules').delete().eq('id', moveAll?.id ?? '')
+    if (error) onToast(t('detail.saveFailed'))
+    load()
+  }
   const own = rules.filter((r) => r.symbol)
 
   return (
@@ -131,6 +147,29 @@ export function AlertsSection({ onToast, onOpen }: { onToast: (t: string) => voi
           </label>
         </div>
         <p className="mnote">{t('detail.earningsNote')}</p>
+      </div>
+
+      <h2 className="mh2">{t('detail.moveAlerts')}</h2>
+      <div className="mcard">
+        <div className="mitem alrow">
+          <label className="alcheck">
+            <input type="checkbox" checked={Boolean(moveAll)} onChange={(e) => toggleMove(e.target.checked)} />
+            {t('detail.moveWatchlist')}
+          </label>
+          {moveAll && (
+            <>
+              <NumField key={`p${moveAll.threshold}`} value={moveAll.threshold} onSave={(v) => update(moveAll, { threshold: v })} suffix="%" />
+              <span>{t('detail.within')}</span>
+              <NumField
+                key={`d${moveAll.params.days}`}
+                value={moveAll.params.days ?? MOVE_DAYS}
+                onSave={(v) => update(moveAll, { params: { ...moveAll.params, days: Math.min(60, Math.max(2, Math.round(v))) } })}
+                suffix={t('detail.tradingDaysShort')}
+              />
+            </>
+          )}
+        </div>
+        <p className="mnote">{t('detail.moveNote')}</p>
       </div>
 
       {fp.length > 0 && (
@@ -243,6 +282,8 @@ export function AlertDialog({
         : '',
   )
   const [error, setError] = useState<string | null>(null)
+  const [days, setDays] = useState(String(MOVE_DAYS))
+  const [dir, setDir] = useState<'down' | 'up' | 'both'>('down')
   const [push, setPush] = useState<PushState | null>(null)
 
   useEffect(() => {
@@ -253,6 +294,7 @@ export function AlertDialog({
   function pick(k: AlertKind) {
     setKind(k)
     if (k === 'change_pct_day') setValue('5')
+    else if (k === 'change_pct_days') setValue(String(MOVE_PCT))
     else if (price) setValue(String(Math.round(price * (k === 'price_above' ? 1.1 : 0.9) * 100) / 100).replace('.', ','))
   }
 
@@ -260,8 +302,11 @@ export function AlertDialog({
     setError(null)
     const n = kind === 'earnings_tomorrow' ? 1 : parseNum(value)
     if (!Number.isFinite(n) || n <= 0) return setError(t('detail.enterPositiveValue'))
-    const { error } = await supabase.from('alert_rules').insert({ symbol, kind, threshold: n })
-    if (error) return setError(error.message)
+    const d = parseNum(days)
+    if (kind === 'change_pct_days' && !(Number.isInteger(d) && d >= 2 && d <= 60)) return setError(t('detail.enterDays'))
+    const params = kind === 'change_pct_days' ? { days: d, dir } : {}
+    const { error } = await supabase.from('alert_rules').insert({ symbol, kind, threshold: n, params })
+    if (error) return setError(error.code === '23505' ? t('detail.alertExists') : error.message)
     reload()
   }
 
@@ -283,7 +328,7 @@ export function AlertDialog({
           {rules.map((r) => (
             <li key={r.id}>
               <span className={r.active ? '' : 'muted'}>
-                {ruleText(r)} {r.kind !== 'change_pct_day' && r.kind !== 'earnings_tomorrow' && (currency ?? '')}
+                {ruleText(r)} {!r.kind.startsWith('change_pct') && r.kind !== 'earnings_tomorrow' && (currency ?? '')}
                 {!r.active && ` · ${t('detail.triggered')}`}
               </span>
               <button className="ghost icon" onClick={() => remove(r)} aria-label={t('detail.deleteAlert')} title={t('detail.delete')}>
@@ -300,12 +345,25 @@ export function AlertDialog({
             <option value="price_above">{t('detail.kindPriceAbove')}</option>
             <option value="price_below">{t('detail.kindPriceBelow')}</option>
             <option value="change_pct_day">{t('detail.kindChangePctDay')}</option>
+            <option value="change_pct_days">{t('detail.kindMove')}</option>
             <option value="earnings_tomorrow">{t('detail.kindEarnings')}</option>
           </select>
         </label>
         <label className={kind === 'earnings_tomorrow' ? 'hidden-keep' : undefined}>
-          {kind === 'change_pct_day' ? t('detail.percent') : t('detail.priceWithCurrency', { currency: currency ?? t('detail.quoteCurrency') })}
+          {kind.startsWith('change_pct') ? t('detail.percent') : t('detail.priceWithCurrency', { currency: currency ?? t('detail.quoteCurrency') })}
           <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        </label>
+        <label className={kind === 'change_pct_days' ? undefined : 'hidden-keep'}>
+          {t('detail.tradingDays')}
+          <input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        </label>
+        <label className={kind === 'change_pct_days' ? undefined : 'hidden-keep'}>
+          {t('detail.direction')}
+          <select value={dir} onChange={(e) => setDir(e.target.value as typeof dir)}>
+            <option value="down">{t('detail.dirDown')}</option>
+            <option value="up">{t('detail.dirUp')}</option>
+            <option value="both">{t('detail.dirBoth')}</option>
+          </select>
         </label>
       </div>
       {push && push !== 'on' && <p className="muted small">{t('detail.pushOffHint')}</p>}
