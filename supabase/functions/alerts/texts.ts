@@ -36,6 +36,8 @@ export const TEXTS = {
     earningsTitle: (sym: string, day: string) => `${sym} meldet ${day} Quartalszahlen`,
     earningsBody: (hour: Hour) =>
       hour === "bmo" ? "Vor Börseneröffnung (US)." : hour === "amc" ? "Nach Börsenschluss (US)." : "Uhrzeit noch offen.",
+    moveTitle: (sym: string, chg: string, days: number) => `${sym} ${chg} in ${days} Handelstagen`,
+    moveBody: (price: string, thr: string) => `Jetzt ${price}, Alarm bei ${thr} %.`,
     testTitle: "Stockdeck-Test",
     testBody: "Push funktioniert. Alarme kommen auch, wenn die App zu ist.",
   },
@@ -52,6 +54,8 @@ export const TEXTS = {
     earningsTitle: (sym: string, day: string) => `${sym} reports earnings ${day}`,
     earningsBody: (hour: Hour) =>
       hour === "bmo" ? "Before the US market opens." : hour === "amc" ? "After the US market closes." : "Time not announced yet.",
+    moveTitle: (sym: string, chg: string, days: number) => `${sym} ${chg} in ${days} trading days`,
+    moveBody: (price: string, thr: string) => `Now ${price}, alert at ${thr} %.`,
     testTitle: "Stockdeck test",
     testBody: "Push works. Alerts arrive even when the app is closed.",
   },

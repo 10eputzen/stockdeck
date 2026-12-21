@@ -6,12 +6,12 @@ import { fmt, TEXTS, type Hour, type Lang } from "./texts.ts";
 export type Rule = {
   id: string;
   user_id: string;
-  kind: "price_above" | "price_below" | "change_pct_day" | "finanzplan_gain" | "finanzplan_stop" | "earnings_tomorrow";
+  kind: "price_above" | "price_below" | "change_pct_day" | "finanzplan_gain" | "finanzplan_stop" | "earnings_tomorrow" | "change_pct_days";
   symbol: string | null;
   threshold: number;
-  params: { weeks?: number; exclude?: string[]; since?: string };
+  params: { weeks?: number; exclude?: string[]; since?: string; days?: number; dir?: "down" | "up" | "both" };
 };
-export type Quote = { price: number; change: number; change_pct: number; currency?: string | null };
+export type Quote = { price: number; change: number; change_pct: number; currency?: string | null; prev_close?: number | null; quote_time?: string | null };
 /** Text je Sprache: jedes Gerät bekommt den Push in seiner Sprache. */
 export type Text = (lang: Lang) => { title: string; body: string };
 export type Push = { text: Text; url: string; tag?: string };
@@ -78,6 +78,7 @@ export function evaluateRules(input: {
   for (const r of rules) {
     const thr = Number(r.threshold);
     const lang = langOf.get(r.user_id) ?? "de";
+    if (r.kind === "change_pct_days") continue; // wertet moves.ts aus
     if (r.kind === "earnings_tomorrow") {
       // Einmal pro Termin und Nutzer, auch wenn Einzel- und Watchlist-Regel beide passen
       for (const sym of earningsSymbols(r, watchlists)) {

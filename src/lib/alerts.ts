@@ -4,14 +4,14 @@ import { supabase } from './supabase'
 /** Öffentlicher VAPID-Schlüssel (der private liegt nur in den Supabase-Secrets). */
 const VAPID_PUBLIC: string = import.meta.env.VITE_VAPID_PUBLIC_KEY ?? ''
 
-export type AlertKind = 'price_above' | 'price_below' | 'change_pct_day' | 'finanzplan_gain' | 'finanzplan_stop' | 'earnings_tomorrow'
+export type AlertKind = 'price_above' | 'price_below' | 'change_pct_day' | 'finanzplan_gain' | 'finanzplan_stop' | 'earnings_tomorrow' | 'change_pct_days'
 
 export type AlertRule = {
   id: string
   kind: AlertKind
   symbol: string | null
   threshold: number
-  params: { weeks?: number; exclude?: string[]; since?: string }
+  params: { weeks?: number; exclude?: string[]; since?: string; days?: number; dir?: 'down' | 'up' | 'both' }
   active: boolean
   note: string | null
   created_at: string
@@ -26,6 +26,7 @@ export const KIND_LABEL: Record<AlertKind, string> = {
   finanzplan_gain: t('common.alertFinanzplanGain'),
   finanzplan_stop: t('common.alertFinanzplanStop'),
   earnings_tomorrow: t('common.alertEarnings'),
+  change_pct_days: t('common.alertMove'),
 }
 
 export const RULE_COLS = 'id, kind, symbol, threshold, params, active, note, created_at'
