@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Portfolio history: optional comparison that puts the same money into an index fund (MSCI World, S&P 500, DAX, FTSE All-World) on the same days, and the largest drop in the chosen range (#75).
 - Stocks outside the US show key figures and the next earnings date (from Yahoo); uncertain dates read "expected" and send no push. Needs the migration `20261221000000_event_estimated` (deploy it first) and the updated `market`, `mcp` and `alerts` functions (#74).
 - The search finds German securities numbers (WKN), e.g. `703000`. Needs the updated `market` and `mcp` functions (#79).
 

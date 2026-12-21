@@ -18,13 +18,27 @@ import { alpha, themeColors } from '../lib/chartTheme'
 import { dirOf, eur, eurSigned, isoDate, pct } from '../lib/format'
 import type { FxRates, Quote, Transaction } from '../lib/supabase'
 import { THEME_EVENT } from '../lib/theme'
+import { dividendEur } from './analysis'
+import { BENCHMARKS, benchmark, maxDrawdown } from './benchmark'
+import { BenchmarkRows, BenchmarkSelect } from './BenchmarkRow'
 import { rangeStart, slice, thin, type HistPoint, type HistRange } from './history'
+import { useBenchmark } from './useBenchmark'
 import { useHistory } from './useHistory'
 
 const RANGES: HistRange[] = ['1mo', '6mo', '1y', 'max']
 const RANGE_KEY = 'stockdeck.pfHistRange'
 const compact = new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1, style: 'currency', currency: 'EUR' })
 const toTime = (date: string) => date as Time
+const BENCH_KEY = 'stockdeck.pfBenchmark'
+
+function savedBenchmark(): string | null {
+  try {
+    const v = localStorage.getItem(BENCH_KEY)
+    return BENCHMARKS.some((b) => b.symbol === v) ? v : null
+  } catch {
+    return null
+  }
+}
 
 function savedRange(): HistRange {
   try {
@@ -57,13 +71,31 @@ export function HistoryCard({
   const chart = useRef<IChartApi | null>(null)
   const value = useRef<ISeriesApi<'Area'> | null>(null)
   const invested = useRef<ISeriesApi<'Line'> | null>(null)
+  const index = useRef<ISeriesApi<'Line'> | null>(null)
+  const [bench, setBench] = useState<string | null>(savedBenchmark)
+  const closes = useBenchmark(bench, first)
 
   const view = useMemo(() => {
     if (!points?.length || !first) return null
     const today = points[points.length - 1].date
     const v = slice(points, rangeStart(range, today, first))
-    return { ...v, points: thin(v.points) }
-  }, [points, first, range])
+    const full = v.points
+    const base = full[0]?.date ?? today
+    const dividends = !fx
+      ? 0
+      : (txs ?? [])
+          .filter((x) => x.type === 'dividend' && x.date > base && x.date <= today)
+          .reduce((s, x) => s + (Number.isFinite(dividendEur(x, fx)) ? dividendEur(x, fx) : 0), 0)
+    return { ...v, points: thin(full), full, dividends, drop: maxDrawdown(full) }
+  }, [points, first, range, txs, fx])
+  // Vergleich nur, wenn gewählt; das Depot-Diagramm wartet nie darauf
+  const result = useMemo(() => {
+    if (!bench || !view || closes === undefined) return null
+    return benchmark(view.full, closes ?? [])
+  }, [bench, view, closes])
+  const byDate = useMemo(() => new Map(result?.ok ? result.line.map((p) => [p.date, p.value]) : []), [result])
+  const byDateRef = useRef(byDate)
+  byDateRef.current = byDate
   const viewRef = useRef(view)
   viewRef.current = view
 
@@ -74,6 +106,13 @@ export function HistoryCard({
     const col = (v.gain ?? 0) >= 0 ? c.up : c.down
     value.current.applyOptions({ lineColor: col, topColor: alpha(col, 0.28), bottomColor: alpha(col, 0) })
     invested.current.applyOptions({ color: c.muted })
+    index.current?.applyOptions({ color: c.accent })
+    index.current?.setData(
+      v.points.flatMap((p) => {
+        const value = byDateRef.current.get(p.date)
+        return value == null ? [] : [{ time: toTime(p.date), value }]
+      }),
+    )
     value.current.setData(v.points.map((p) => ({ time: toTime(p.date), value: p.value })))
     invested.current.setData(v.points.map((p) => ({ time: toTime(p.date), value: p.invested })))
     chart.current.timeScale().fitContent()
@@ -96,6 +135,7 @@ export function HistoryCard({
     })
     value.current = api.addSeries(AreaSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
     invested.current = api.addSeries(LineSeries, { lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
+    index.current = api.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
     chart.current = api
     const onMove = (p: MouseEventParams<Time>) => {
       const v = viewRef.current
@@ -116,12 +156,13 @@ export function HistoryCard({
       api.unsubscribeCrosshairMove(onMove)
       api.remove()
       chart.current = null
+      index.current = null
     }
     // paint liest nur Refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empty])
 
-  useEffect(paint, [view])
+  useEffect(paint, [view, byDate])
 
   const pick = (r: HistRange) => {
     setRange(r)
@@ -132,7 +173,18 @@ export function HistoryCard({
     }
   }
 
+  const pickBenchmark = (symbol: string | null) => {
+    setBench(symbol)
+    try {
+      if (symbol) localStorage.setItem(BENCH_KEY, symbol)
+      else localStorage.removeItem(BENCH_KEY)
+    } catch {
+      /* ohne Speicher gilt die Wahl für diese Sitzung */
+    }
+  }
+
   if (empty) return null
+  const benchName = BENCHMARKS.find((b) => b.symbol === bench)?.name ?? null
   const shown = hover ?? view?.points[view.points.length - 1] ?? null
   return (
     <div className="mcard pf-hist">
@@ -142,11 +194,16 @@ export function HistoryCard({
             <>
               <span className="muted">{hover ? isoDate(shown.date) : t('portfolio.history.title')}</span>
               <span>
-                <span className="dot val" /> {eur.format(shown.value)}
+                <span className={`dot val ${(view?.gain ?? 0) >= 0 ? 'up' : 'down'}`} /> {eur.format(shown.value)}
               </span>
               <span className="muted">
                 <span className="dot inv" /> {t('portfolio.history.invested')} {eur.format(shown.invested)}
               </span>
+              {benchName && byDate.has(shown.date) && (
+                <span className="muted">
+                  <span className="dot bench" /> {benchName} {eur.format(byDate.get(shown.date)!)}
+                </span>
+              )}
             </>
           ) : (
             <span className="muted">{t('portfolio.history.title')}</span>
@@ -164,12 +221,16 @@ export function HistoryCard({
             </button>
           ))}
         </div>
+        <BenchmarkSelect value={bench} onChange={pickBenchmark} />
       </div>
       <div className="pf-hist-box">
         <div ref={box} className="chart" data-testid="pf-history" />
         {(loading || (!points && !failed)) && <div className="chart-cover sk" aria-hidden="true" />}
         {failed && !loading && <p className="chart-cover msg muted">{t('portfolio.history.unavailable')}</p>}
       </div>
+      {!(failed && !points) && (
+        <BenchmarkRows name={benchName} result={result} gain={view?.gain ?? null} dividends={view?.dividends ?? 0} drop={view?.drop ?? null} approximate={range === 'max'} ready={!!view} />
+      )}
     </div>
   )
 }

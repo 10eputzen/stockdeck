@@ -27,7 +27,7 @@ async function pool<T>(items: T[], run: (item: T) => Promise<void>) {
 /** Beginn des Nachlade-Blocks vor dem Jahr Tagesdaten: auf den Tag gerundet, damit der Server-Cache greift. */
 const olderBefore = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000 - 360 * 86400
 
-async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[], day: string): Promise<Series | null> {
+export async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[], day: string): Promise<Series | null> {
   // Reicht die Historie über ein Jahr zurück, zusätzlich zwei Jahre Tageskurse davor: sonst stammt der Ausgangspunkt
   // von „1J“ (der Tag vor dem Zeitraum) aus Wochenkerzen, also aus einem Schlusskurs Tage später.
   const [sets, older] = await Promise.all([
