@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { LOCALE } from '../i18n'
-import { eur, eurSigned, isoDate } from '../lib/format'
+import { isoDate, money, moneySigned } from '../lib/format'
 import { BENCHMARKS, type BenchResult } from './benchmark'
 
 const dropPct = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
@@ -24,6 +24,7 @@ export function BenchmarkSelect({ value, onChange }: { value: string | null; onC
 
 /** Ergebnis des Vergleichs (nur mit Auswahl) und größter Rückgang. Beide Zeilen halten ihren Platz. */
 export function BenchmarkRows({
+  currency,
   name,
   result,
   gain,
@@ -32,6 +33,7 @@ export function BenchmarkRows({
   approximate,
   ready,
 }: {
+  currency: string
   name: string | null
   result: BenchResult | null
   /** Depotgewinn im Zeitraum ohne Dividenden */
@@ -52,14 +54,14 @@ export function BenchmarkRows({
     return (
       <>
         <span>
-          {t('portfolio.history.portfolio')} <strong>{eurSigned.format(own)}</strong>
-          {dividends !== 0 && ` (${t('portfolio.history.inclDividends', { amount: eur.format(dividends) })})`}
+          {t('portfolio.history.portfolio')} <strong>{moneySigned(currency).format(own)}</strong>
+          {dividends !== 0 && ` (${t('portfolio.history.inclDividends', { amount: money(currency).format(dividends) })})`}
         </span>
         <span>
-          {name} <strong>{eurSigned.format(result.gain)}</strong>
+          {name} <strong>{moneySigned(currency).format(result.gain)}</strong>
         </span>
         <span>
-          {t('portfolio.history.difference')} <strong>{eurSigned.format(own - result.gain)}</strong>
+          {t('portfolio.history.difference')} <strong>{moneySigned(currency).format(own - result.gain)}</strong>
         </span>
       </>
     )

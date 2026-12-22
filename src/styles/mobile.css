@@ -91,3 +91,6 @@
 .mcard.checks label.withhint { align-items: flex-start; padding: 10px; }
 .mcard.checks label.withhint input { margin-top: 3px; }
 .hintline { display: block; margin-top: 2px; }
+.total-currency { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
+.total-currency .seg button { min-width: 48px; min-height: 36px; }
+@media (max-width: 767px) { .grouphead select.gh-currency { min-height: 40px; font-size: 16px; } }

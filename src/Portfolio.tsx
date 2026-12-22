@@ -3,13 +3,13 @@ import { afterServerRefresh, staleSymbols } from './lib/staleQuotes'
 import { PullToRefresh } from './ui/PullToRefresh'
 import { useTranslation } from 'react-i18next'
 import { fetchAllRows } from '../supabase/functions/_shared/pagedRows.ts'
-import { costMethodsOf, dayKey, holdings, startOfToday, sum, valuate } from '../supabase/functions/_shared/positions.ts'
+import { costMethodsOf, holdings } from '../supabase/functions/_shared/positions.ts'
 import { CsvImport } from './CsvImport'
 import { readCache, writeCache } from './lib/cache'
 import { usePortfolioView, type PfView } from './lib/nav'
 import { exportCsv } from './lib/csv'
 import { applyExt } from './lib/extQuote'
-import { eur, pct } from './lib/format'
+import { money, pct } from './lib/format'
 import {
   fetchFx,
   fetchProfiles,
@@ -26,6 +26,9 @@ import { DatesCard } from './portfolio/DatesCard'
 import { HistoryCard } from './portfolio/HistoryCard'
 import { ActivityTab } from './portfolio/ActivityTab'
 import { TaxTab } from './portfolio/TaxTab'
+import { rebaseFx, txsIn } from './portfolio/currency'
+import { useFxHistory } from './portfolio/useHistory'
+import { useValues } from './portfolio/useValues'
 import { ArchivedDepots } from './portfolio/ArchivedDepots'
 import { PfMenu, PosHead, PosRow, TotalsCard, type Mode } from './portfolio/Rows'
 import { pfDir as dirOf } from './portfolio/format'
@@ -44,6 +47,8 @@ type Data = {
 /** Symbole in Blöcken zu 50 (Grenze der market-Function je Aufruf). */
 const chunk = (symbols: string[]) =>
   Array.from({ length: Math.ceil(symbols.length / 50) }, (_, i) => symbols.slice(i * 50, i * 50 + 50))
+
+const NONE: Portfolio[] = []
 
 /** Letztes vollständiges Laden je Nutzer: ein Tab-Wechsel innerhalb von 30 s lädt nicht alles erneut. */
 const lastLoaded = new Map<string, number>()
@@ -116,6 +121,7 @@ export function PortfolioPage({
   userId,
   narrow,
   preferExt,
+  total,
   onOpen,
   onToast,
 }: {
@@ -123,7 +129,10 @@ export function PortfolioPage({
   narrow: boolean
   /** Einstellung: außerhalb der Handelszeit mit dem vor-/nachbörslichen Kurs rechnen */
   preferExt: boolean
-  onOpen: (symbol: string) => void
+  /** Einstellung: Währung der Gesamtsumme */
+  total: string
+  /** `cur`: Währung der Stelle, von der aus geöffnet wird */
+  onOpen: (symbol: string, cur?: string | null) => void
   onToast: (text: string) => void
 }) {
   const { t } = useTranslation()
@@ -151,11 +160,27 @@ export function PortfolioPage({
   const [dialog, setDialog] = useState<null | 'tx' | 'csv'>(null)
   const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
   const methods = useMemo(() => costMethodsOf(data?.portfolios ?? []), [data?.portfolios])
-  const view = useMemo(() => {
-    if (!data || !quotes) return null
-    const hs = holdings(data.txs, data.fx, dayKey(new Date()), methods)
-    return valuate(hs, quotes, data.fx, startOfToday())
-  }, [data, quotes, methods])
+  const { view, total: totalCur, totalPending, pending } = useValues({
+    txs: data?.txs,
+    quotes,
+    fx: data?.fx,
+    total,
+    depots: data?.portfolios ?? NONE,
+    methods,
+    live: true,
+  })
+  // Dividenden-Karte in der Gesamtwährung: jede Zahlung zum Kurs ihres Tages
+  const divs = useMemo(() => (totalCur === 'EUR' ? [] : (data?.txs.filter((x) => x.type === 'dividend') ?? [])), [data, totalCur])
+  const divFrom = divs.reduce<string | null>((m, x) => (m == null || x.date < m ? x.date : m), null)
+  const divCurrencies = useMemo(
+    () => (divs.length ? [...new Set([...divs.map((x) => (x.currency === 'GBX' || x.currency === 'GBp' ? 'GBP' : x.currency)), 'USD'])].filter((c) => c !== 'EUR').sort() : []),
+    [divs],
+  )
+  const divHist = useFxHistory(divFrom, divCurrencies)
+  const inTotal = useMemo(
+    () => data && { txs: txsIn(data.txs, totalCur, data.fx, divHist ?? {}), fx: rebaseFx(data.fx, totalCur) },
+    [data, totalCur, divHist],
+  )
   // Hinweis, sobald ein gehaltener Wert mit dem vor-/nachbörslichen Kurs bewertet ist
   const extUsed = !!view?.positions.some((p) => quotes?.[p.symbol]?.ext_applied)
 
@@ -182,6 +207,14 @@ export function PortfolioPage({
     setData((d) => d && { ...d, portfolios: d.portfolios.map((x) => (x.id === p.id ? { ...x, cost_method } : x)) })
     const { error } = await supabase.from('portfolios').update({ cost_method }).eq('id', p.id)
     onToast(error ? t('portfolio.costMethodError') : t(cost_method === 'fifo' ? 'portfolio.costMethodSetFifo' : 'portfolio.costMethodSetAverage', { name: p.name }))
+    load()
+  }
+  /** `shown`: angezeigte Währung (ohne Dollarkurs Euro, auch wenn Dollar gespeichert ist) */
+  async function setCurrency(p: Portfolio, shown: string) {
+    const currency = shown === 'USD' ? 'EUR' : 'USD'
+    setData((d) => d && { ...d, portfolios: d.portfolios.map((x) => (x.id === p.id ? { ...x, currency } : x)) })
+    const { error } = await supabase.from('portfolios').update({ currency }).eq('id', p.id)
+    onToast(error ? t('portfolio.currencyError') : t(currency === 'USD' ? 'portfolio.currencySetUsd' : 'portfolio.currencySetEur', { name: p.name }))
     load()
   }
   async function setArchived(p: Portfolio, archived: boolean) {
@@ -282,10 +315,10 @@ export function PortfolioPage({
       {taxView && <TaxTab userId={userId} data={data ?? undefined} params={params} setParams={setParams} narrow={narrow} onToast={onToast} />}
       {!listView && (
         <>
-      <TotalsCard t={view?.totals} />
+      <TotalsCard t={view?.totals} currency={totalCur} pending={totalPending} />
       {extUsed && <p className="muted small pf-exthint">{t('portfolio.extPrices')}</p>}
 
-      {(!data || data.txs.length > 0) && <HistoryCard userId={userId} txs={data?.txs} fx={data?.fx} quotes={quotes} methods={methods} />}
+      {(!data || data.txs.length > 0) && <HistoryCard userId={userId} txs={data?.txs} fx={data?.fx} quotes={quotes} methods={methods} total={totalCur} />}
 
       {empty ? (
         <div className="mcard pf-empty">
@@ -305,8 +338,9 @@ export function PortfolioPage({
           {loading
             ? Array.from({ length: 5 }, (_, i) => <PosRow key={i} mode={mode} narrow={narrow} />)
             : activeDepots.map((p) => {
-                const rows = view!.positions.filter((r) => r.portfolio_id === p.id)
-                const tot = sum(rows)
+                const { positions: rows, totals: tot, currency } = view!.byDepot[p.id]
+                const wait = pending.has(p.id)
+                const headPct = mode === 'day' ? tot.day_pct : wait ? null : tot.gain_pct
                 return (
                   <div key={p.id} className="group">
                     <div className="grouphead pf-head">
@@ -321,16 +355,16 @@ export function PortfolioPage({
                       <button className="groupname static grow" onClick={() => toggle(p)}>
                         {p.name} <span className="muted small-count">{rows.length}</span>
                       </button>
-                      <span className="num pf-headval">{eur.format(tot.value)}</span>
-                      <span className={`num small pf-headchg ${dirOf(mode === 'day' ? tot.day : tot.gain)}`}>
-                        {(mode === 'day' ? tot.day_pct : tot.gain_pct) == null ? '' : pct.format((mode === 'day' ? tot.day_pct : tot.gain_pct)!)}
+                      <span className="num pf-headval">{money(currency).format(tot.value)}</span>
+                      <span className={`num small pf-headchg ${headPct == null ? '' : dirOf(mode === 'day' ? tot.day : tot.gain)}`}>
+                        {headPct == null ? '' : pct.format(headPct)}
                       </span>
-                      <PfMenu costMethod={p.cost_method} onCostMethod={() => setCostMethod(p)} onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
+                      <PfMenu currency={currency} onCurrency={() => setCurrency(p, currency)} costMethod={p.cost_method} onCostMethod={() => setCostMethod(p)} onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
                     </div>
                     {!p.collapsed &&
                       (rows.length ? (
                         rows.map((r) => (
-                          <PosRow key={r.symbol} r={r} mode={mode} narrow={narrow} logo={data.profiles[r.symbol]?.logo_url} name={data.profiles[r.symbol]?.name} onOpen={() => onOpen(r.symbol)} />
+                          <PosRow key={r.symbol} r={r} mode={mode} narrow={narrow} logo={data.profiles[r.symbol]?.logo_url} name={data.profiles[r.symbol]?.name} currency={currency} pending={wait} onOpen={() => onOpen(r.symbol, currency)} />
                         ))
                       ) : (
                         <p className="muted small pf-none">{t('portfolio.noOpenPositions')}</p>
@@ -340,10 +374,11 @@ export function PortfolioPage({
               })}
         </div>
       )}
-      {data && view && data.portfolios.length > 0 && (
-        <AnalysisCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} txs={data.txs} fx={data.fx} onOpen={onOpen} />
+      {/* erst mit den Tageskursen, sonst sprängen die Dividenden */}
+      {data && view && data.portfolios.length > 0 && (!divs.length || divHist) && (
+        <AnalysisCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} txs={inTotal!.txs} fx={inTotal!.fx} currency={totalCur} onOpen={(s) => onOpen(s, totalCur)} />
       )}
-      {data && view && data.portfolios.length > 0 && <DatesCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} fx={data.fx} onOpen={onOpen} />}
+      {data && view && data.portfolios.length > 0 && <DatesCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} fx={inTotal!.fx} currency={totalCur} onOpen={(s) => onOpen(s, totalCur)} />}
       {archivedDepots.length > 0 && <ArchivedDepots depots={archivedDepots} onRestore={(p) => setArchived(p, false)} />}
       {data && data.portfolios.length > 0 && (
         <p className="muted small">{t('portfolio.valuationNote')}</p>

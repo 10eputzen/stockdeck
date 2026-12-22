@@ -55,7 +55,8 @@ export type WatchItem = {
   group_id: string | null
   position: number
 }
-export type Group = { id: string; name: string; position: number; collapsed: boolean }
+/** `currency`: Anzeigewährung der Gruppe, leer = Handelswährung. Fehlt in älteren Browser-Ständen. */
+export type Group = { id: string; name: string; position: number; collapsed: boolean; currency?: string | null }
 
 /** Geteilte Liste: Besitzer lädt per E-Mail ein, alle Mitglieder bearbeiten die Werte. */
 export type SharedList = {

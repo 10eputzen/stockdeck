@@ -4,8 +4,8 @@ import { lazy, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef
 import { useTranslation } from "react-i18next";
 import { COL_GAP, gridTemplate, useColumns } from "./lib/columns";
 import { applyExt } from "./lib/extQuote";
-import { usePreferExt } from "./lib/settings";
-import type { SharedItem, WatchItem } from "./lib/supabase";
+import { usePreferExt, useTotalCurrency } from "./lib/settings";
+import type { Quote, SharedItem, WatchItem } from "./lib/supabase";
 import { useLocation, useNarrow, type Route } from "./lib/nav";
 import type { ToastState } from "./Toast";
 import { useWatchlistData } from "./watchlist/useWatchlistData";
@@ -14,6 +14,7 @@ import { useListActions } from "./watchlist/useListActions";
 import { useSharedActions } from "./watchlist/useSharedActions";
 import { byPos, containerOf, NONE } from "./watchlist/model";
 import { rowData } from "./watchlist/rowData";
+import { useGroupCurrency } from "./watchlist/useGroupCurrency";
 import { BottomNav, DeskTabs } from "./watchlist/Nav";
 import { PageView } from "./ui/PageView";
 import { PullToRefresh } from "./ui/PullToRefresh";
@@ -87,6 +88,8 @@ export function Watchlist({
   // Einstellung „Vor-/nachbörslichen Kurs als Standard“ gilt für Liste, Detail und Depot
   const [preferExt, setPreferExt] = usePreferExt(userId);
   const quotes = useMemo(() => applyExt(rawQuotes, preferExt), [rawQuotes, preferExt]);
+  const [totalCurrency, setTotalCurrency] = useTotalCurrency(userId);
+  const groupCurrency = useGroupCurrency({ groups, setGroups, setError, loadAll });
   const [toast, setToast] = useState<ToastState>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState<string | null>(null);
@@ -200,13 +203,13 @@ export function Watchlist({
   } as CSSProperties;
   const market = { quotes, profiles, events, signals };
   const rowProps = (i: WatchItem, container: string) => ({
-    ...rowData(i.symbol, i.name, cols, market),
+    ...rowData(i.symbol, i.name, cols, market, groupCurrency.convert(quotes[i.symbol], groupCurrency.currencyOf(i.group_id))),
     item: i,
     container,
     style: {},
     onRemove: () => remove(i),
     // Kein Öffnen direkt nach dem Loslassen einer gezogenen Zeile
-    onOpen: () => !justDropped() && open(i.symbol),
+    onOpen: () => !justDropped() && open(i.symbol, groupCurrency.currencyOf(i.group_id)),
     narrow,
     editMode,
   });
@@ -218,12 +221,12 @@ export function Watchlist({
     : undefined;
   const existing = (items ?? []).map((i) => i.symbol);
   const sharedRowProps = (i: SharedItem) => ({
-    ...rowData(i.symbol, i.name, cols, market),
+    ...rowData(i.symbol, i.name, cols, market, quotes[i.symbol]),
     item: i,
     // Nur fremde Einträge kennzeichnen
     by: i.added_by && i.added_by !== userId ? i.added_by_name : null,
     onRemove: () => shared.remove(i),
-    onOpen: () => open(i.symbol),
+    onOpen: () => open(i.symbol, null),
     narrow,
     editMode,
   });
@@ -287,8 +290,10 @@ export function Watchlist({
         >
           <Detail
             key={loc.symbol}
+            userId={userId}
             symbol={loc.symbol}
             quote={quotes[loc.symbol]}
+            groupCurrency={groupCurrency.currencyOf(items?.find((i) => i.symbol === loc.symbol)?.group_id)}
             preferExt={preferExt}
             profile={profiles[loc.symbol]}
             onList={existing.includes(loc.symbol)}
@@ -321,6 +326,7 @@ export function Watchlist({
             userId={userId}
             narrow={narrow}
             preferExt={preferExt}
+            total={totalCurrency}
             onOpen={open}
             onToast={(text) => setToast({ text })}
           />
@@ -337,6 +343,8 @@ export function Watchlist({
           setCols={setCols}
           preferExt={preferExt}
           setPreferExt={setPreferExt}
+          totalCurrency={totalCurrency}
+          setTotalCurrency={setTotalCurrency}
           onToast={(text) => setToast({ text })}
           onOpen={open}
           onAddGroup={async () => {
@@ -372,12 +380,12 @@ export function Watchlist({
       {view === "heat" && !loading ? (
         <Heatmap
           sections={[
-            ...sortedGroups.map((g) => ({ id: g.id, name: g.name, items: lists[g.id] ?? [] })),
+            ...sortedGroups.map((g) => ({ id: g.id, name: g.name, items: lists[g.id] ?? [], convert: (q?: Quote) => groupCurrency.convert(q, g.currency ?? null) })),
             { id: NONE, name: null, items: lists[NONE] },
             ...sharedLists.map((l) => ({ id: `s:${l.id}`, name: l.name, items: sharedByList[l.id] ?? [] })),
           ]}
           quotes={quotes}
-          onOpen={open}
+          onOpen={(symbol, id) => open(symbol, groupCurrency.currencyOf(id))}
         />
       ) : (
       <div
@@ -414,6 +422,7 @@ export function Watchlist({
                   onRename={(name) => renameGroup(g, name)}
                   onStartEdit={() => setEditing(g.id)}
                   onDelete={() => deleteGroup(g)}
+                  onCurrency={(c) => groupCurrency.setCurrency(g, c)}
                   onShare={
                     admin
                       ? async () => {

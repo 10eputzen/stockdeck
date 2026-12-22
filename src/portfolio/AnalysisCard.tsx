@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LOCALE } from '../i18n'
-import { eur } from '../lib/format'
+import { money, money0 } from '../lib/format'
 import type { FxRates, Portfolio, Position, Profile, Transaction } from '../lib/supabase'
 import { allocation, dividendsByYear, trailingDividends, type AllocBy, type Slice } from './analysis'
 
@@ -10,7 +10,6 @@ const BY_KEY = 'stockdeck.pfAllocBy'
 /** Farben der Stücke über die CSS-Variablen --c1 … --c6, „Weitere“ gedämpft. */
 const color = (i: number, key: string) => (key === 'other' ? 'var(--muted)' : `var(--c${(i % 6) + 1})`)
 const share = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
-const eur0 = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const YEARS = 6
 
 function savedBy(): AllocBy {
@@ -59,17 +58,22 @@ export function AnalysisCard({
   profiles,
   txs,
   fx,
+  currency,
   onOpen,
 }: {
   positions: Position[]
   portfolios: Portfolio[]
   profiles: Record<string, Profile>
   txs: Transaction[]
+  /** Positionen, Buchungen und Kurse in `currency` */
   fx: FxRates
+  currency: string
   onOpen: (symbol: string) => void
 }) {
   const { t } = useTranslation()
   const [by, setBy] = useState<AllocBy>(savedBy)
+  const whole = money0(currency)
+  const full = money(currency)
   const names = useMemo(() => new Map(portfolios.map((p) => [p.id, p.name])), [portfolios])
   const slices = useMemo(
     () => allocation(positions, by, (k) => (by === 'depot' ? (names.get(k) ?? '?') : k)).map((s) => (s.key === 'other' ? { ...s, label: t('portfolio.analysis.other') } : s)),
@@ -119,7 +123,7 @@ export function AnalysisCard({
                       {name && <span className="muted"> {name}</span>}
                     </span>
                     <span className="num">{share.format(s.share)}</span>
-                    <span className="num muted">{eur0.format(s.value)}</span>
+                    <span className="num muted">{whole.format(s.value)}</span>
                   </>
                 )
                 return (
@@ -150,17 +154,17 @@ export function AnalysisCard({
             <div className="pf-div-kpis">
               <div>
                 <span className="lbl">{t('portfolio.analysis.last12m')}</span>
-                <span className="num big">{eur.format(ttm)}</span>
+                <span className="num big">{full.format(ttm)}</span>
               </div>
               <div>
                 <span className="lbl">{t('portfolio.analysis.thisYear')}</span>
-                <span className="num">{eur.format(thisYear)}</span>
+                <span className="num">{full.format(thisYear)}</span>
               </div>
             </div>
             <div className="pf-bars" role="list" aria-label={t('portfolio.analysis.perYear')}>
               {years.map((y) => (
                 <div key={y.year} className="pf-bar" role="listitem" title={t('portfolio.analysis.payments', { count: y.count })}>
-                  <span className="num tiny">{y.amount > 0 ? eur0.format(y.amount) : ''}</span>
+                  <span className="num tiny">{y.amount > 0 ? whole.format(y.amount) : ''}</span>
                   <span className="pf-bar-fill" style={{ height: `${max > 0 ? Math.max(2, (y.amount / max) * 100) : 2}%` }} />
                   <span className="tiny muted">{y.year}</span>
                 </div>

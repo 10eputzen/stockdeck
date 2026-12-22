@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { costMethodsOf, holdings, valuate } from '../../supabase/functions/_shared/positions.ts'
-import { eur, eurSigned, isoDate, money, pct, price } from '../lib/format'
+import { costMethodsOf } from '../../supabase/functions/_shared/positions.ts'
+import { isoDate, money, moneySigned, pct, price } from '../lib/format'
 import { fetchFx, supabase, TX_COLS, type Portfolio, type Quote, type Transaction } from '../lib/supabase'
 import { TX_LABEL } from '../lib/txLabels'
 import { TxDialog } from '../TxDialog'
 import { pfDir as dirOf, qty, qtyExact } from './format'
+import { useValues } from './useValues'
+
+const NONE: Portfolio[] = []
 
 /** Position und Transaktionen eines Werts über alle Depots; Transaktionen anlegen/bearbeiten. */
 export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }) {
@@ -24,8 +27,12 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
   useEffect(() => {
     load()
   }, [load])
+  const quotes = useMemo(() => (quote ? { [symbol]: quote } : {}), [symbol, quote])
+  const methods = useMemo(() => costMethodsOf(state?.portfolios ?? []), [state])
+  // Jeder Block steht in der Währung seines Depots, die Gesamtsumme spielt hier keine Rolle
+  const { view, pending } = useValues({ txs: state?.txs, quotes, fx: state?.fx, total: 'EUR', depots: state?.portfolios ?? NONE, methods })
 
-  if (!state)
+  if (!state || !view)
     return (
       <div className="metrics" aria-busy="true">
         {Array.from({ length: 4 }, (_, i) => (
@@ -33,31 +40,35 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
         ))}
       </div>
     )
-  const quotes = quote ? { [symbol]: quote } : {}
-  const { positions } = valuate(holdings(state.txs, state.fx, undefined, costMethodsOf(state.portfolios)), quotes, state.fx)
+  const positions = state.portfolios.flatMap((p) => view.byDepot[p.id]?.positions ?? [])
   const byPf = new Map(state.portfolios.map((p) => [p.id, p.name]))
   return (
     <div className="postab">
-      {positions.map((p) => (
+      {positions.map((p) => {
+        const cur = view.byDepot[p.portfolio_id].currency
+        const fmt = money(cur)
+        const wait = pending.has(p.portfolio_id)
+        const sk = <span className="sk sk-text" style={{ width: 80 }} />
+        return (
         <div key={p.portfolio_id} className="metrics">
           <div className="metric range52">
             <span className="lbl">{byPf.get(p.portfolio_id)}</span>
             <span className="val">
-              {t('portfolio.sharesQty', { qty: qty.format(p.quantity) })} · {p.value == null ? '–' : eur.format(p.value)}
+              {t('portfolio.sharesQty', { qty: qty.format(p.quantity) })} · {p.value == null ? '–' : fmt.format(p.value)}
             </span>
           </div>
           <div className="metric">
             <span className="lbl">{t('portfolio.avgCost')}</span>
-            <span className="val">{eur.format(p.cost / p.quantity)}</span>
+            <span className="val">{wait ? sk : fmt.format(p.cost / p.quantity)}</span>
           </div>
           <div className="metric">
             <span className="lbl">{t('portfolio.totalCost')}</span>
-            <span className="val">{eur.format(p.cost)}</span>
+            <span className="val">{wait ? sk : fmt.format(p.cost)}</span>
           </div>
           <div className="metric">
             <span className="lbl">{t('portfolio.gainLoss')}</span>
-            <span className={`val ${dirOf(p.gain)}`}>
-              {p.gain == null ? '–' : `${eurSigned.format(p.gain)} (${p.gain_pct == null ? '' : pct.format(p.gain_pct)})`}
+            <span className={`val ${wait ? '' : dirOf(p.gain)}`}>
+              {wait ? sk : p.gain == null ? '–' : `${moneySigned(cur).format(p.gain)} (${p.gain_pct == null ? '' : pct.format(p.gain_pct)})`}
             </span>
           </div>
           <div className="metric">
@@ -65,7 +76,8 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
             <span className="val">{p.opened ? isoDate(p.opened) : '–'}</span>
           </div>
         </div>
-      ))}
+        )
+      })}
       {positions.length === 0 && <p className="muted">{t('portfolio.noPositionInSymbol')}</p>}
       {msg && <p className="small" role="status">{msg}</p>}
       <div className="listhead pt">

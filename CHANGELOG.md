@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Display currency (euro or US dollar) per portfolio (portfolio menu), per watchlist group (while editing) and for the total value (Account → Prices). The stock page uses the currency of the place it was opened from and shows the trading price below. Needs the migration `20261222000000_group_currency.sql` and a redeploy of the `market` function (#92).
 - Announced ex-dividend and payment dates on the stock page, and a list of upcoming dividend and earnings dates of held stocks on the portfolio page. Only dates the data source knows are shown, nothing is guessed. Needs the migration `20261221200000_dividends` (deploy it first) and the updated `market` function (#78).
 - New alert "moved by x % within n trading days", per stock or for the whole watchlist. Needs the migration `20261221100000_move_alert` (deploy it first) and the updated `alerts` function (#77).
 - Active price alerts appear as lines in the stock chart, and a price picked in the chart (bell button, or right-click on desktop) opens the alert dialog prefilled (#76).

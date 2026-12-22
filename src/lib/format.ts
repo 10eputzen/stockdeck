@@ -25,6 +25,11 @@ export const money = (cur?: string | null) =>
   cached(`m${cur}`, () => new Intl.NumberFormat(LOCALE, { style: 'currency', currency: cur || 'USD' }))
 export const moneySigned = (cur?: string | null) =>
   cached(`s${cur}`, () => new Intl.NumberFormat(LOCALE, { style: 'currency', currency: cur || 'USD', signDisplay: 'exceptZero' }))
+/** Betrag ohne Nachkommastellen (Legenden und Balken). */
+export const money0 = (cur: string) => cached(`0${cur}`, () => new Intl.NumberFormat(LOCALE, { style: 'currency', currency: cur, maximumFractionDigits: 0 }))
+/** Kurzform für Chart-Achsen (12 Tsd. €). */
+export const moneyCompact = (cur: string) =>
+  cached(`k${cur}`, () => new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1, style: 'currency', currency: cur }))
 export const eur = money('EUR')
 export const eurSigned = moneySigned('EUR')
 

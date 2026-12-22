@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { readCache, writeCache } from '../lib/cache'
 import { fetchChart, fetchFxSeries, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
+import { displayCurrency, rebaseFx, rebaseHistory, txsIn } from './currency'
 import { buildHistory, fxSeriesToHistory, mergeCloses, neededRanges, prependBars, tradingDays, type Closes, type FxHistory, type HistPoint, type Split } from './history'
 
 /** Kursdaten je Symbol: Datum und Kurs als Spalten (kompakt), Kurswährung und Splits laut Yahoo. */
@@ -53,7 +54,7 @@ type FxSeries = Record<string, Record<string, number>>
  * EZB-Tageskurse ab `from` für die Währungen der Kurse und Buchungen (im Browser einen Tag gemerkt, gleicher Schlüssel
  * wie der Steuerreport). Fehlt die Reihe, rechnet der Verlauf mit dem heutigen Kurs weiter.
  */
-function useFxHistory(from: string | null, currencies: string[]) {
+export function useFxHistory(from: string | null, currencies: string[]) {
   const day = today()
   const key = from && currencies.length ? `fxs:${from}:${currencies.join(',')}:${day}` : ''
   const [got, setGot] = useState<{ key: string; hist: FxHistory } | null>(null)
@@ -82,7 +83,8 @@ function useFxHistory(from: string | null, currencies: string[]) {
  * Depotverlauf: lädt historische Kurse aller jemals gehaltenen Werte (pro Tag einmal, aus dem Cache sofort)
  * und rechnet daraus Wert und Einstand je Handelstag. Der letzte Punkt nutzt die Live-Kurse.
  */
-export function useHistory(userId: string, txs: Transaction[] | undefined, fx: FxRates | undefined, quotes: Record<string, Quote> | undefined, methods?: CostMethods) {
+export function useHistory(userId: string, txs: Transaction[] | undefined, fx: FxRates | undefined, quotes: Record<string, Quote> | undefined, methods?: CostMethods, total = 'EUR') {
+  const base = fx ? displayCurrency(total, fx) : 'EUR'
   // pfhist3: ältere Einträge enthalten Londoner Kurse in Pence (#80)
   const key = `pfhist3:${userId}`
   const [series, setSeries] = useState<Record<string, Series> | null>(() => readCache<Stored>(key)?.series ?? null)
@@ -125,10 +127,10 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
 
   // Devisenkurse je Tag für alle Fremdwährungen der Kurse und Buchungen (Pence laufen über GBP)
   const currencies = useMemo(() => {
-    const all = [...relevant.map((t) => t.currency), ...Object.values(series ?? {}).map((s) => s.cur)]
+    const all = [...relevant.map((t) => t.currency), ...Object.values(series ?? {}).map((s) => s.cur), base]
     const norm = all.map((c) => (c === 'GBX' || c === 'GBp' ? 'GBP' : c?.toUpperCase())).filter((c): c is string => !!c && c !== 'EUR' && /^[A-Z]{3}$/.test(c))
     return [...new Set(norm)].sort()
-  }, [relevant, series])
+  }, [relevant, series, base])
   const fxHist = useFxHistory(first, currencies)
 
   const points = useMemo<HistPoint[] | null>(() => {
@@ -139,9 +141,15 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
     const live = Object.fromEntries(Object.entries(quotes ?? {}).map(([s, q]) => [s, { price: q.price, currency: q.currency }]))
     // Währung: aktueller Kurs, sonst Kursdaten (auch für verkaufte Werte), sonst die der Transaktion
     const cur = (symbol: string, fallback: string) => quotes?.[symbol]?.currency ?? series[symbol]?.cur ?? fallback
-    return buildHistory(txs, closes, fx, cur, tradingDays(closes, first, today()), live, splits, methods, fxHist)
-  }, [series, first, fx, txs, quotes, methods, fxHist, currencies])
+    const hist = fxHist ?? {}
+    return buildHistory(txsIn(txs, base, fx, hist), closes, rebaseFx(fx, base), cur, tradingDays(closes, first, today()), live, splits, methods, rebaseHistory(hist, base))
+  }, [series, first, fx, txs, quotes, methods, fxHist, currencies, base])
 
   const fxPending = currencies.length > 0 && !fxHist && !!first
-  return { points, first, loading: (loading || fxPending) && !points?.length, failed, empty: txs != null && !first }
+  // Buchungen und Kurse in der Währung des Verlaufs, für Dividenden und Index-Vergleich der Karte
+  const money = useMemo(
+    () => (fx && txs ? { base, txs: txsIn(txs, base, fx, fxHist ?? {}), fx: rebaseFx(fx, base), eurFx: fx, hist: fxHist ?? {} } : null),
+    [base, fx, txs, fxHist],
+  )
+  return { points, first, loading: (loading || fxPending) && !points?.length, failed, empty: txs != null && !first, money }
 }

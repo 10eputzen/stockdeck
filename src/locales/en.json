@@ -210,7 +210,11 @@
     "errLoadWatchlist": "Watchlist could not be loaded.",
     "errOfflineCached": "No connection. Showing last saved state.",
     "errReorder": "Order could not be saved.",
-    "errMove": "Move could not be saved."
+    "errMove": "Move could not be saved.",
+    "totalIn": "Total value in",
+    "groupCurrencyAria": "Currency of group {{name}}",
+    "groupCurrencyTitle": "Currency",
+    "currencyOriginal": "Original"
   },
   "portfolio": {
     "extPrices": "Values use pre- or after-market prices",
@@ -249,7 +253,7 @@
     "expandDepot": "Expand {{name}}",
     "collapseDepot": "Collapse {{name}}",
     "noOpenPositions": "No open positions.",
-    "valuationNote": "Valued in euros using ECB daily rates; cost basis as average cost including buy fees.",
+    "valuationNote": "Valued using ECB daily rates; cost basis as average cost including buy fees.",
     "sharesQty": "{{qty}} shares",
     "avgCost": "Avg. cost",
     "totalCost": "Total cost",
@@ -264,7 +268,7 @@
     "colPrice": "Price",
     "colFees": "Fees",
     "colSecurity": "Security",
-    "colValueEur": "Value €",
+    "colValue": "Value",
     "colGainLossShort": "P/L",
     "colWeight": "Weight",
     "edit": "Edit",
@@ -351,7 +355,14 @@
     "tvImporting": "Importing …",
     "tvImportCount_one": "Import {{count}} symbol",
     "tvImportCount_other": "Import {{count}} symbols",
-    "dates": {"title": "Upcoming dates", "ex": "Ex-dividend", "earnings": "Earnings", "approx": "approx. {{amount}}", "showAll": "Show all {{count}}", "note": "Buy before the ex-date to receive the dividend. Amounts are estimates based on the last payment, before tax."},
+    "dates": {
+      "title": "Upcoming dates",
+      "ex": "Ex-dividend",
+      "earnings": "Earnings",
+      "approx": "approx. {{amount}}",
+      "showAll": "Show all {{count}}",
+      "note": "Buy before the ex-date to receive the dividend. Amounts are estimates based on the last payment, before tax."
+    },
     "history": {
       "title": "History",
       "compare": "Compare",
@@ -533,7 +544,12 @@
       "rowSell": "Sale",
       "rowBuy": "Purchase",
       "feesIncluded": "in price"
-    }
+    },
+    "showInUsd": "Show in US dollars",
+    "showInEur": "Show in euros",
+    "currencySetUsd": "“{{name}}” is now shown in US dollars",
+    "currencySetEur": "“{{name}}” is now shown in euros",
+    "currencyError": "Could not save the currency"
   },
   "detail": {
     "closePrice": "Close",
@@ -698,7 +714,8 @@
     "draggableItem": "draggable item",
     "addedByUser": "added by {{user}}",
     "removeSymbol": "Remove {{symbol}}",
-    "tabNotes": "Notes"
+    "tabNotes": "Notes",
+    "tradingPrice": "Trading price {{price}} · chart and alerts in {{currency}}"
   },
   "apiKeys": {
     "section": "AI access (MCP)",

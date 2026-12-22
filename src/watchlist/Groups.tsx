@@ -147,6 +147,7 @@ export function GroupSection({
   onRename: (name: string) => void;
   onStartEdit: () => void;
   onDelete: () => void;
+  onCurrency: (currency: string | null) => void;
   onShare?: () => void;
   children: ReactNode;
 }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parse, parsePortfolioHash, portfolioHash } from './nav'
+import { openedCurrency, parse, parsePortfolioHash, portfolioHash } from './nav'
 
 describe('portfolio routes', () => {
   it('keeps the old routes working', () => {
@@ -30,5 +30,14 @@ describe('portfolio routes', () => {
     expect(parsePortfolioHash('#/portfolio/tax?y=2026&pf=abc')).toEqual({ view: 'tax', params: { y: '2026', pf: 'abc' } })
     expect(portfolioHash('tax', { y: '2025' })).toBe('#/portfolio/tax?y=2025')
     expect(parse('#/portfolio/tax').route).toBe('portfolio')
+  })
+})
+
+describe('#92 origin currency in the history state', () => {
+  it('keeps null (trading currency) apart from undefined (no origin)', () => {
+    expect(openedCurrency({ cur: 'USD' })).toBe('USD')
+    expect(openedCurrency({ cur: null })).toBeNull()
+    expect(openedCurrency({ stockdeckInApp: true })).toBeUndefined()
+    expect(openedCurrency(null)).toBeUndefined()
   })
 })

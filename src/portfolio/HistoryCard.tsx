@@ -15,11 +15,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LOCALE } from '../i18n'
 import { alpha, themeColors } from '../lib/chartTheme'
-import { dirOf, eur, eurSigned, isoDate, pct } from '../lib/format'
+import { dirOf, isoDate, money as moneyFmt, moneyCompact, moneySigned, pct } from '../lib/format'
 import type { FxRates, Quote, Transaction } from '../lib/supabase'
 import { THEME_EVENT } from '../lib/theme'
 import { dividendEur } from './analysis'
 import { BENCHMARKS, benchmark, maxDrawdown } from './benchmark'
+import { closesIn } from './currency'
 import { BenchmarkRows, BenchmarkSelect } from './BenchmarkRow'
 import { rangeStart, slice, thin, type HistPoint, type HistRange } from './history'
 import { useBenchmark } from './useBenchmark'
@@ -27,7 +28,6 @@ import { useHistory } from './useHistory'
 
 const RANGES: HistRange[] = ['1mo', '6mo', '1y', 'max']
 const RANGE_KEY = 'stockdeck.pfHistRange'
-const compact = new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1, style: 'currency', currency: 'EUR' })
 const toTime = (date: string) => date as Time
 const BENCH_KEY = 'stockdeck.pfBenchmark'
 
@@ -56,15 +56,20 @@ export function HistoryCard({
   fx,
   quotes,
   methods,
+  total,
 }: {
   userId: string
   txs?: Transaction[]
   fx?: FxRates
   quotes?: Record<string, Quote>
   methods?: CostMethods
+  /** Währung der Gesamtsumme */
+  total: string
 }) {
   const { t } = useTranslation()
-  const { points, first, loading, failed, empty } = useHistory(userId, txs, fx, quotes, methods)
+  const { points, first, loading, failed, empty, money } = useHistory(userId, txs, fx, quotes, methods, total)
+  const cur = money?.base ?? 'EUR'
+  const fmt = moneyFmt(cur)
   const [range, setRange] = useState<HistRange>(savedRange)
   const [hover, setHover] = useState<HistPoint | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -81,23 +86,25 @@ export function HistoryCard({
     const v = slice(points, rangeStart(range, today, first))
     const full = v.points
     const base = full[0]?.date ?? today
-    const dividends = !fx
+    const dividends = !money
       ? 0
-      : (txs ?? [])
+      : money.txs
           .filter((x) => x.type === 'dividend' && x.date > base && x.date <= today)
-          .reduce((s, x) => s + (Number.isFinite(dividendEur(x, fx)) ? dividendEur(x, fx) : 0), 0)
+          .reduce((s, x) => s + (Number.isFinite(dividendEur(x, money.fx)) ? dividendEur(x, money.fx) : 0), 0)
     return { ...v, points: thin(full), full, dividends, drop: maxDrawdown(full) }
-  }, [points, first, range, txs, fx])
+  }, [points, first, range, money])
   // Vergleich nur, wenn gewählt; das Depot-Diagramm wartet nie darauf
   const result = useMemo(() => {
     if (!bench || !view || closes === undefined) return null
-    return benchmark(view.full, closes ?? [])
-  }, [bench, view, closes])
+    return benchmark(view.full, money ? closesIn(closes ?? [], money.base, money.eurFx, money.hist) : [])
+  }, [bench, view, closes, money])
   const byDate = useMemo(() => new Map(result?.ok ? result.line.map((p) => [p.date, p.value]) : []), [result])
   const byDateRef = useRef(byDate)
   byDateRef.current = byDate
   const viewRef = useRef(view)
   viewRef.current = view
+  const curRef = useRef(cur)
+  curRef.current = cur
 
   const paint = () => {
     const v = viewRef.current
@@ -131,7 +138,7 @@ export function HistoryCard({
       crosshair: { mode: CrosshairMode.Magnet },
       handleScroll: false,
       handleScale: false,
-      localization: { locale: LOCALE, priceFormatter: (n: number) => compact.format(n) },
+      localization: { locale: LOCALE, priceFormatter: (n: number) => moneyCompact(curRef.current).format(n) },
     })
     value.current = api.addSeries(AreaSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
     invested.current = api.addSeries(LineSeries, { lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
@@ -194,14 +201,14 @@ export function HistoryCard({
             <>
               <span className="muted">{hover ? isoDate(shown.date) : t('portfolio.history.title')}</span>
               <span>
-                <span className={`dot val ${(view?.gain ?? 0) >= 0 ? 'up' : 'down'}`} /> {eur.format(shown.value)}
+                <span className={`dot val ${(view?.gain ?? 0) >= 0 ? 'up' : 'down'}`} /> {fmt.format(shown.value)}
               </span>
               <span className="muted">
-                <span className="dot inv" /> {t('portfolio.history.invested')} {eur.format(shown.invested)}
+                <span className="dot inv" /> {t('portfolio.history.invested')} {fmt.format(shown.invested)}
               </span>
               {benchName && byDate.has(shown.date) && (
                 <span className="muted">
-                  <span className="dot bench" /> {benchName} {eur.format(byDate.get(shown.date)!)}
+                  <span className="dot bench" /> {benchName} {fmt.format(byDate.get(shown.date)!)}
                 </span>
               )}
             </>
@@ -211,7 +218,7 @@ export function HistoryCard({
         </div>
         {view?.gain != null && (
           <span className={`pf-hist-gain num ${dirOf(view.gain)}`} title={t('portfolio.history.gainHint')}>
-            {eurSigned.format(view.gain)} {view.gainPct != null && <span className="small">({pct.format(view.gainPct)})</span>}
+            {moneySigned(cur).format(view.gain)} {view.gainPct != null && <span className="small">({pct.format(view.gainPct)})</span>}
           </span>
         )}
         <div className="ranges pf-hist-ranges" role="group" aria-label={t('portfolio.history.rangeAria')}>
@@ -229,7 +236,7 @@ export function HistoryCard({
         {failed && !loading && <p className="chart-cover msg muted">{t('portfolio.history.unavailable')}</p>}
       </div>
       {!(failed && !points) && (
-        <BenchmarkRows name={benchName} result={result} gain={view?.gain ?? null} dividends={view?.dividends ?? 0} drop={view?.drop ?? null} approximate={range === 'max'} ready={!!view} />
+        <BenchmarkRows currency={cur} name={benchName} result={result} gain={view?.gain ?? null} dividends={view?.dividends ?? 0} drop={view?.drop ?? null} approximate={range === 'max'} ready={!!view} />
       )}
     </div>
   )
