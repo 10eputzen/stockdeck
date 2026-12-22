@@ -1,5 +1,6 @@
 // Regel „X % in N Handelstagen“ (#77), ohne Netz und Datenbank.
 import type { Series } from "../_shared/closeSeries.ts";
+import { isCryptoSymbol } from "../_shared/cryptoPairs.ts";
 import type { NewEvent, Push, Quote, Rule, Text } from "./evaluate.ts";
 import { fmt, TEXTS, type Lang } from "./texts.ts";
 
@@ -24,11 +25,15 @@ export function reference(s: Series, day: string, n: number): [string, number] |
 /**
  * Am Tag eines Splits ist der Kurs schon bereinigt, die gespeicherten Schlusskurse vielleicht noch nicht:
  * weicht der Vortagesschluss des Kurses um mehr als 2 % ab, passen die Daten nicht zusammen.
+ * Kryptowerte handeln täglich: fehlt der Schluss von gestern (Yahoo liefert ihn teils erst Stunden
+ * später), sind die Daten unabhängig vom Kurs unvollständig.
  */
-export function mismatched(q: Quote, s: Series): boolean {
+export function mismatched(q: Quote, s: Series, symbol: string): boolean {
   const day = quoteDay(q, s.gmtoffset);
-  if (!day || !q.prev_close) return false;
+  if (!day) return false;
   const last = s.closes.filter(([d]) => d < day).at(-1);
+  if (isCryptoSymbol(symbol) && last?.[0] !== new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10)) return true;
+  if (!q.prev_close) return false;
   return !last || Math.abs(q.prev_close / last[1] - 1) > 0.02;
 }
 
@@ -55,7 +60,7 @@ export function evaluateMoves(input: {
       if (!q || !(q.price > 0) || !s) continue;
       const day = quoteDay(q, s.gmtoffset);
       const ref = day ? reference(s, day, days) : null;
-      if (!ref || mismatched(q, s)) continue;
+      if (!ref || mismatched(q, s, sym)) continue;
       // Gerundet, damit genau die Schwelle zählt (92/100 − 1 ist als Gleitkommazahl knapp darüber)
       const pct = Math.round((q.price / ref[1] - 1) * 1e8) / 1e6;
       const hit = dir === "down" ? pct <= -thr : dir === "up" ? pct >= thr : Math.abs(pct) >= thr;

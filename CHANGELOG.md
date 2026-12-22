@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Multi-day alerts for crypto wait until yesterday's closing price has arrived instead of comparing against the wrong day. Needs the updated `alerts` function (#77).
 - London stocks: chart and portfolio history use pounds like the quotes. Before, prices came in pence, so the history valued these positions 100 times too high on every day except the last (#80). Redeploy the `market`, `mcp` and `alerts` functions before the frontend.
 
 ## [1.6.0] – 2026-12-20
