@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { holdings, valuate, type Tx } from '../../supabase/functions/_shared/positions.ts'
 import type { Quote } from '../lib/supabase'
 import { closesIn, displayCurrency, originCurrency, quoteIn, rebaseFx, rebaseHistory, txsIn, valuateAll } from './currency'
 import { buildHistory, type FxHistory } from './history'
 import { benchmark } from './benchmark'
+import { rowData } from '../watchlist/rowData'
+import { DEFAULT_COLUMNS } from '../lib/columns'
+
+vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const tx = (t: Partial<Tx>): Tx => ({ portfolio_id: 'a', symbol: 'AAPL', type: 'buy', date: '2026-01-02', quantity: 10, price: 100, currency: 'USD', fees: 0, taxes: 0, ...t })
 const quote = (q: Partial<Quote>) => ({ price: 120, change: 2, change_pct: 1.69, prev_close: 118, day_high: 121, day_low: 117, currency: 'USD', ...q }) as Quote
@@ -89,6 +93,7 @@ describe('#92 display currency', () => {
     const closes = { AAPL: dates.map((date) => ({ date, close: 100 })) }
     const points = buildHistory(txsIn([tx({})], 'USD', rates, hist), closes, rebaseFx(rates, 'USD'), () => 'USD', dates, { AAPL: { price: 100, currency: 'USD' } }, {}, undefined, rebaseHistory(hist, 'USD'))
     expect(points.map((p) => p.value)).toEqual([1000, 1000, 1000])
+    expect(points[2].value).toBe(run([tx({})], { AAPL: quote({ price: 100 }) }, rates, hist, 'USD').totals.value)
     expect(points[2].value - points[0].value - (points[2].netIn - points[0].netIn)).toBe(0)
     // Index in Euro, der in Dollar gleich bleibt
     const index = closesIn([{ date: '2026-01-02', close: 100 }, { date: '2026-01-05', close: 80 }, { date: '2026-01-06', close: 100 / 1.5 }], 'USD', rates, hist)
@@ -105,6 +110,11 @@ describe('#92 display currency', () => {
     expect(quoteIn(q, null, fx)).toBe(q)
     expect(quoteIn(q, 'EUR', null)).toBe(q)
     expect(quoteIn(q, 'EUR', {})).toBe(q)
+  })
+
+  it('a row waiting for exchange rates stays a placeholder instead of showing the original price', () => {
+    const d = { quotes: { AAPL: quote({}) }, profiles: {}, events: {}, signals: {} }
+    expect(rowData('AAPL', 'Apple', DEFAULT_COLUMNS, d, undefined).q).toBeUndefined()
   })
 
   it('picks the currency of the stock page by its origin', () => {

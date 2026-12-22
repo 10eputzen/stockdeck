@@ -221,7 +221,7 @@ export function Watchlist({
     : undefined;
   const existing = (items ?? []).map((i) => i.symbol);
   const sharedRowProps = (i: SharedItem) => ({
-    ...rowData(i.symbol, i.name, cols, market),
+    ...rowData(i.symbol, i.name, cols, market, quotes[i.symbol]),
     item: i,
     // Nur fremde Einträge kennzeichnen
     by: i.added_by && i.added_by !== userId ? i.added_by_name : null,

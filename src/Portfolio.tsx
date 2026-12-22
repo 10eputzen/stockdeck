@@ -209,8 +209,9 @@ export function PortfolioPage({
     onToast(error ? t('portfolio.costMethodError') : t(cost_method === 'fifo' ? 'portfolio.costMethodSetFifo' : 'portfolio.costMethodSetAverage', { name: p.name }))
     load()
   }
-  async function setCurrency(p: Portfolio) {
-    const currency = p.currency === 'USD' ? 'EUR' : 'USD'
+  /** `shown`: angezeigte Währung (ohne Dollarkurs Euro, auch wenn Dollar gespeichert ist) */
+  async function setCurrency(p: Portfolio, shown: string) {
+    const currency = shown === 'USD' ? 'EUR' : 'USD'
     setData((d) => d && { ...d, portfolios: d.portfolios.map((x) => (x.id === p.id ? { ...x, currency } : x)) })
     const { error } = await supabase.from('portfolios').update({ currency }).eq('id', p.id)
     onToast(error ? t('portfolio.currencyError') : t(currency === 'USD' ? 'portfolio.currencySetUsd' : 'portfolio.currencySetEur', { name: p.name }))
@@ -358,7 +359,7 @@ export function PortfolioPage({
                       <span className={`num small pf-headchg ${headPct == null ? '' : dirOf(mode === 'day' ? tot.day : tot.gain)}`}>
                         {headPct == null ? '' : pct.format(headPct)}
                       </span>
-                      <PfMenu currency={currency} onCurrency={() => setCurrency(p)} costMethod={p.cost_method} onCostMethod={() => setCostMethod(p)} onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
+                      <PfMenu currency={currency} onCurrency={() => setCurrency(p, currency)} costMethod={p.cost_method} onCostMethod={() => setCostMethod(p)} onArchive={rows.length === 0 ? () => setArchived(p, true) : undefined} onRename={() => renamePortfolio(p)} onExport={() => exportTxs(p)} onDelete={() => deletePortfolio(p)} />
                     </div>
                     {!p.collapsed &&
                       (rows.length ? (
@@ -373,7 +374,8 @@ export function PortfolioPage({
               })}
         </div>
       )}
-      {data && view && data.portfolios.length > 0 && (
+      {/* erst mit den Tageskursen, sonst sprängen die Dividenden */}
+      {data && view && data.portfolios.length > 0 && (!divs.length || divHist) && (
         <AnalysisCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} txs={inTotal!.txs} fx={inTotal!.fx} currency={totalCur} onOpen={(s) => onOpen(s, totalCur)} />
       )}
       {data && view && data.portfolios.length > 0 && <DatesCard positions={view.positions} portfolios={data.portfolios} profiles={data.profiles} fx={inTotal!.fx} currency={totalCur} onOpen={(s) => onOpen(s, totalCur)} />}
