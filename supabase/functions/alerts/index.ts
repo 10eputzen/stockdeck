@@ -59,7 +59,7 @@ async function listAllowedEmails(admin: SupabaseClient): Promise<string[]> {
 /** Bewegung über mehrere Tage: Schlusskurse laden, bei Unstimmigkeit (Split) einmal nachladen. */
 async function moves(admin: SupabaseClient, rules: Rule[], symbols: string[], quotes: Record<string, Quote>, langOf: Map<string, Lang>, watchlists: Map<string, string[]>) {
   const closes = await getCloses(admin, symbols);
-  const stale = symbols.filter((s) => quotes[s] && closes[s] && mismatched(quotes[s], closes[s]));
+  const stale = symbols.filter((s) => quotes[s] && closes[s] && mismatched(quotes[s], closes[s], s));
   Object.assign(closes, await getCloses(admin, stale, true));
   const since = new Date(Date.now() - 90 * 864e5).toISOString();
   const recent = await fetchAllRows((from, to) =>

@@ -59,8 +59,18 @@ describe('#77 move alert', () => {
   })
   it('skips a split day when the stored closes do not fit', () => {
     const split = quote(9.2, { prev_close: 9.4 })
-    expect(mismatched(split, series)).toBe(true)
+    expect(mismatched(split, series, 'SAP.DE')).toBe(true)
     expect(run([rule()], 9.2, { quotes: { 'SAP.DE': split } })).toHaveLength(0)
-    expect(mismatched(quote(92), series)).toBe(false)
+    expect(mismatched(quote(92), series, 'SAP.DE')).toBe(false)
+  })
+  it('waits for yesterday’s close of a coin, even if the price barely moved (#77)', () => {
+    const gap: Series = { gmtoffset: 0, closes: [['2026-12-19', 100], ['2026-12-20', 100]] }
+    const q = quote(91, { prev_close: 100, quote_time: '2026-12-22T07:00:00Z' })
+    expect(mismatched(q, gap, 'BTC-USD')).toBe(true)
+    const closes = { 'BTC-USD': gap }
+    expect(run([rule({ symbol: 'BTC-USD', params: { days: 1 } })], 91, { quotes: { 'BTC-USD': q }, closes })).toHaveLength(0)
+    const full: Series = { gmtoffset: 0, closes: [...gap.closes, ['2026-12-21', 100]] }
+    expect(mismatched(q, full, 'BTC-USD')).toBe(false)
+    expect(mismatched(quote(92), series, 'SAP.DE')).toBe(false)
   })
 })
