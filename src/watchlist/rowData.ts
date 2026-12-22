@@ -11,11 +11,18 @@ export type MarketData = {
 };
 
 /** Anzeigewerte einer Zeile (Kurs, Logo, Name, Termine, Analysten), gleich für eigene und geteilte Listen. */
-export function rowData(symbol: string, fallbackName: string | null | undefined, cols: Columns, d: MarketData) {
+export function rowData(
+  symbol: string,
+  fallbackName: string | null | undefined,
+  cols: Columns,
+  d: MarketData,
+  /** Kurs in der Gruppenwährung; Analysten-Badge vergleicht Währungen und nimmt darum den Originalkurs */
+  shown: Quote | undefined = d.quotes[symbol],
+) {
   const ev = d.events[symbol];
   return {
     cols,
-    q: d.quotes[symbol],
+    q: shown,
     logoUrl: d.profiles[symbol]?.logo_url,
     name: d.profiles[symbol]?.name ?? fallbackName,
     badge: earningsBadge(ev),

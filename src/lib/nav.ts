@@ -19,6 +19,11 @@ export type Route = 'liste' | 'suche' | 'markt' | 'portfolio' | 'konto'
 const ROUTES: Route[] = ['liste', 'suche', 'markt', 'portfolio', 'konto']
 const SYMBOL_RE = /^[A-Z0-9.\-:]{1,20}$/
 
+/** Währung, mit der die Detailseite geöffnet wurde; übersteht Neuladen und Zurück. */
+export function openedCurrency(state: unknown = window.history.state): string | null | undefined {
+  return state && typeof state === 'object' && 'cur' in state ? (state as { cur: string | null }).cur : undefined
+}
+
 export type Loc = { route: Route; symbol: string | null }
 
 /** Ansicht der Portfolio-Seite: Positionen (#/portfolio), Aktivitäten (#/portfolio/activity?pf=…&y=…&t=…&q=…) oder Steuerreport (#/portfolio/tax?pf=…&y=…). */
@@ -67,8 +72,8 @@ function toList() {
   window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
-function push(hash: string) {
-  window.history.pushState({ stockdeckInApp: true, from: window.location.hash }, '', hash)
+function push(hash: string, extra?: object) {
+  window.history.pushState({ stockdeckInApp: true, from: window.location.hash, ...extra }, '', hash)
   window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
@@ -90,7 +95,8 @@ export function useLocation() {
     if (r === 'liste') return ['', '#', '#/'].includes(window.history.state?.from ?? '?') ? window.history.back() : toList()
     push(`#/${r}`)
   }
-  const open = (symbol: string) => push(`#/s/${encodeURIComponent(symbol)}`)
+  /** `cur`: Währung der Herkunft (`null` = Handelswährung); ohne Angabe bestimmt sie die Detailseite selbst. */
+  const open = (symbol: string, cur?: string | null) => push(`#/s/${encodeURIComponent(symbol)}`, cur === undefined ? undefined : { cur })
   return { loc, go, open, back }
 }
 

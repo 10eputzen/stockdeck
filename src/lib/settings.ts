@@ -3,7 +3,7 @@ import { readCache, writeCache } from './cache'
 import { supabase } from './supabase'
 
 /** Nutzereinstellungen in `user_settings.settings` (gelten auf allen Geräten). */
-export type Settings = { columns?: unknown; prefer_ext?: boolean }
+export type Settings = { columns?: unknown; prefer_ext?: boolean; total_currency?: string }
 
 const loads = new Map<string, Promise<Settings>>()
 const known = new Map<string, Settings>()
@@ -37,33 +37,37 @@ export async function saveSettings(userId: string, patch: Settings) {
   if (error) console.error('Einstellungen nicht gespeichert', error)
 }
 
-/**
- * Vor-/nachbörslichen Kurs als Standard: sofort aus dem Browser, dann aus der Datenbank.
- * Standard aus, dann rechnet die App mit dem Schlusskurs und zeigt den anderen nur zusätzlich.
- */
-export function usePreferExt(userId: string) {
-  const cacheKey = `preferExt:${userId}`
-  const [on, setOn] = useState(() => readCache<boolean>(cacheKey) === true)
+/** Eine Einstellung: sofort aus dem Browser, dann aus der Datenbank. */
+function useSetting<K extends 'prefer_ext' | 'total_currency'>(userId: string, field: K, cacheName: string, fallback: NonNullable<Settings[K]>) {
+  const cacheKey = `${cacheName}:${userId}`
+  const [value, setValue] = useState<NonNullable<Settings[K]>>(() => readCache<NonNullable<Settings[K]>>(cacheKey) ?? fallback)
 
   useEffect(() => {
     let live = true
     loadSettings(userId).then((s) => {
-      if (!live || typeof s.prefer_ext !== 'boolean') return
-      setOn(s.prefer_ext)
-      writeCache(cacheKey, s.prefer_ext)
+      const saved = s[field]
+      if (!live || typeof saved !== typeof fallback) return
+      setValue(saved as NonNullable<Settings[K]>)
+      writeCache(cacheKey, saved)
     })
     return () => {
       live = false
     }
-  }, [userId, cacheKey])
+  }, [userId, cacheKey, field, fallback])
 
   const update = useCallback(
-    (next: boolean) => {
-      setOn(next)
+    (next: NonNullable<Settings[K]>) => {
+      setValue(next)
       writeCache(cacheKey, next)
-      void saveSettings(userId, { prefer_ext: next })
+      void saveSettings(userId, { [field]: next })
     },
-    [userId, cacheKey],
+    [userId, cacheKey, field],
   )
-  return [on, update] as const
+  return [value, update] as const
 }
+
+/** Vor-/nachbörslichen Kurs als Standard; aus heißt: Schlusskurs, der andere steht nur zusätzlich da. */
+export const usePreferExt = (userId: string) => useSetting(userId, 'prefer_ext', 'preferExt', false)
+
+/** Währung der Gesamtsumme über alle Depots (#92), Standard Euro. */
+export const useTotalCurrency = (userId: string) => useSetting(userId, 'total_currency', 'totalCurrency', 'EUR')

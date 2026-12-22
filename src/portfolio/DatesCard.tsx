@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readCache, writeCache } from '../lib/cache'
 import { shortDate } from '../lib/events'
-import { eur } from '../lib/format'
+import { money } from '../lib/format'
 import { fetchDividends, fetchEvents, type Dividend, type EarningsEvent, type FxRates, type Portfolio, type Position, type Profile } from '../lib/supabase'
 import { isCrypto } from '../lib/symbols'
 import { Logo } from '../ui/Logo'
@@ -17,12 +17,15 @@ export function DatesCard({
   portfolios,
   profiles,
   fx,
+  currency,
   onOpen,
 }: {
   positions: Position[]
   portfolios: Portfolio[]
   profiles: Record<string, Profile>
+  /** Kurse je 1 `currency` */
   fx: FxRates
+  currency: string
   onOpen: (symbol: string) => void
 }) {
   const { t } = useTranslation()
@@ -65,7 +68,7 @@ export function DatesCard({
             <strong>{profiles[r.symbol]?.name ?? r.symbol}</strong>
             <span className="muted small">{t(r.type === 'ex' ? 'portfolio.dates.ex' : 'portfolio.dates.earnings')}</span>
           </span>
-          <span className="num">{r.amount != null && t('portfolio.dates.approx', { amount: eur.format(r.amount) })}</span>
+          <span className="num">{r.amount != null && t('portfolio.dates.approx', { amount: money(currency).format(r.amount) })}</span>
         </button>
       ))}
       {rows.length > FIRST && !all && (

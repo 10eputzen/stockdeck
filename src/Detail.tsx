@@ -20,6 +20,10 @@ import { dirOf } from './lib/format'
 import { DividendLine } from './detail/DividendLine'
 import { EarningsText, MetricsView } from './detail/Metrics'
 import { SignalsView } from './detail/Signals'
+import { readCache } from './lib/cache'
+import { openedCurrency } from './lib/nav'
+import { useFxRates } from './lib/useFxRates'
+import { originCurrency, quoteIn } from './portfolio/currency'
 import { PriceChart } from './detail/Chart'
 import { News } from './detail/News'
 import { Notes } from './detail/Notes'
@@ -34,6 +38,8 @@ export function Detail({
   onList,
   onBack,
   onAdd,
+  userId,
+  groupCurrency,
 }: {
   symbol: string
   quote?: Quote
@@ -43,12 +49,24 @@ export function Detail({
   onList: boolean
   onBack: () => void
   onAdd: () => void
+  userId: string
+  /** Anzeigewährung der Watchlist-Gruppe des Werts */
+  groupCurrency?: string | null
 }) {
   const { t } = useTranslation()
   const [ownQ, setQ] = useState<Quote>()
   const [ownP, setP] = useState<Profile>()
   const q = quote ?? (ownQ && preferExt ? withExt(ownQ) : ownQ)
   const p = profile ?? ownP
+  // Herkunft beim Öffnen festhalten; ohne Herkunft entscheidet das zwischengespeicherte Depot (keine Anfrage)
+  const [opened] = useState(openedCurrency)
+  const [cached] = useState(() => (opened === undefined ? readCache<Parameters<typeof originCurrency>[2]>(`pf1:${userId}`) : null))
+  const target = originCurrency(opened, symbol, cached, groupCurrency)
+  const foreign = !!target && !!q && (q.currency ?? 'USD') !== target
+  const fx = useFxRates(!!target)
+  // Kopf in der Zielwährung; bis die Devisenkurse da sind Platzhalter statt erst der Originalkurs
+  const head = !q ? undefined : foreign ? (fx === undefined ? undefined : quoteIn(q, target, fx)) : q
+  const converted = !!head && !!q && head !== q
   const [tab, setTab] = useState<'chart' | 'news' | 'kennzahlen' | 'signale' | 'position' | 'notizen'>('chart')
   const [ev, setEv] = useState<EarningsEvent | null>()
   // true = Dialog über die Glocke, sonst die im Chart gewählte Vorbelegung
@@ -121,29 +139,40 @@ export function Detail({
         )}
       </div>
       <div className="dprice">
-        <span className="big num">{q ? price(q.currency).format(q.price) : <span className="sk sk-text" style={{ width: 120 }} />}</span>
-        {q ? (
-          <span className={`pill ${dirOf(q.change)}`}>
-            {priceSigned(q.currency).format(q.change)} · {pct.format(q.change_pct / 100)}
+        <span className="big num">{head ? price(head.currency).format(head.price) : <span className="sk sk-text" style={{ width: 120 }} />}</span>
+        {head ? (
+          <span className={`pill ${dirOf(head.change)}`}>
+            {priceSigned(head.currency).format(head.change)} · {pct.format(head.change_pct / 100)}
           </span>
         ) : (
           <span className="sk sk-text" style={{ width: 110 }} />
         )}
         <span className="muted small ext-line">
-          {q?.ext_applied && q.close_price != null ? (
+          {head?.ext_applied && head.close_price != null ? (
             <>
-              {q.ext_applied === 'pre' ? t('detail.preMarket') : t('detail.afterHours')} · {t('detail.closePrice')}{' '}
-              {price(q.currency).format(q.close_price)}
+              {head.ext_applied === 'pre' ? t('detail.preMarket') : t('detail.afterHours')} · {t('detail.closePrice')}{' '}
+              {price(head.currency).format(head.close_price)}
             </>
-          ) : q?.ext_session && q.ext_price != null && q.ext_change_pct != null ? (
+          ) : head?.ext_session && head.ext_price != null && head.ext_change_pct != null ? (
             <>
-              {q.ext_session === 'pre' ? t('detail.preMarket') : t('detail.afterHours')} {price(q.currency).format(q.ext_price)}{' '}
-              <span className={`extchg ${dirOf(q.ext_change_pct)}`}>({pct.format(q.ext_change_pct / 100)})</span>
+              {head.ext_session === 'pre' ? t('detail.preMarket') : t('detail.afterHours')} {price(head.currency).format(head.ext_price)}{' '}
+              <span className={`extchg ${dirOf(head.ext_change_pct)}`}>({pct.format(head.ext_change_pct / 100)})</span>
             </>
           ) : (
             ' '
           )}
         </span>
+        {target && (
+          <span className="muted small ext-line" data-testid="trading-price">
+            {!head ? (
+              <span className="sk sk-text" style={{ width: 240 }} />
+            ) : converted ? (
+              t('detail.tradingPrice', { price: price(q!.currency).format(q!.price), currency: q!.currency ?? 'USD' })
+            ) : (
+              ' '
+            )}
+          </span>
+        )}
         {!isCrypto(symbol) && (
           <span className="muted earn-line" data-testid="earnings">
             {ev === undefined ? (

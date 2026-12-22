@@ -46,8 +46,13 @@ export type Holding = {
   today_cost?: number;
 };
 
+/**
+ * Betrag in die Basiswährung der Kurstabelle `fx` („Einheiten je 1 Basis“). Die Basis ist normalerweise EUR; die App
+ * rechnet für Depots in einer anderen Anzeigewährung mit umbasierten Tabellen, dann ist `fx.EUR` nicht 1.
+ */
 export function toEur(amount: number, currency: string, fx: FxRates, rate?: number | null): number {
-  if (currency === "EUR" || amount === 0) return amount;
+  if (amount === 0) return amount;
+  if (currency === "EUR") return amount / (fx.EUR || 1);
   // Pence (GBX/GBp) kennt die EZB nicht: 1 GBP = 100 Pence
   const pence = currency === "GBX" || currency === "GBp";
   const r = rate && rate > 0 ? rate : pence && fx.GBP ? fx.GBP * 100 : fx[currency];

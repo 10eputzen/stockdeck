@@ -94,7 +94,7 @@ export function useListActions({
     const { data, error } = await supabase
       .from("watchlist_groups")
       .insert({ name, position })
-      .select("id, name, position, collapsed")
+      .select("id, name, position, collapsed, currency")
       .single();
     if (error) return setError(t("watchlist.errCreateGroup"));
     setGroups((g) => [...g, data]);

@@ -210,7 +210,11 @@
     "errLoadWatchlist": "Watchlist konnte nicht geladen werden.",
     "errOfflineCached": "Keine Verbindung. Angezeigt wird der letzte Stand.",
     "errReorder": "Reihenfolge konnte nicht gespeichert werden.",
-    "errMove": "Verschieben konnte nicht gespeichert werden."
+    "errMove": "Verschieben konnte nicht gespeichert werden.",
+    "totalIn": "Gesamtwert in",
+    "groupCurrencyAria": "Währung der Gruppe {{name}}",
+    "groupCurrencyTitle": "Währung",
+    "currencyOriginal": "Original"
   },
   "portfolio": {
     "extPrices": "Werte mit vor- bzw. nachbörslichen Kursen gerechnet",
@@ -249,7 +253,7 @@
     "expandDepot": "{{name}} aufklappen",
     "collapseDepot": "{{name}} zuklappen",
     "noOpenPositions": "Keine offenen Positionen.",
-    "valuationNote": "Bewertung in Euro mit EZB-Tageskursen, Einstand als Durchschnittskosten inklusive Kaufgebühren.",
+    "valuationNote": "Bewertung mit EZB-Tageskursen, Einstand als Durchschnittskosten inklusive Kaufgebühren.",
     "sharesQty": "{{qty}} Stück",
     "avgCost": "Ø Einstand",
     "totalCost": "Einstand gesamt",
@@ -264,7 +268,7 @@
     "colPrice": "Kurs",
     "colFees": "Gebühren",
     "colSecurity": "Wert",
-    "colValueEur": "Wert €",
+    "colValue": "Wert",
     "colGainLossShort": "G/V",
     "colWeight": "Anteil",
     "edit": "Bearbeiten",
@@ -351,7 +355,14 @@
     "tvImporting": "Importiere …",
     "tvImportCount_one": "{{count}} Wert importieren",
     "tvImportCount_other": "{{count}} Werte importieren",
-    "dates": {"title": "Nächste Termine", "ex": "Ex-Dividende", "earnings": "Quartalszahlen", "approx": "ca. {{amount}}", "showAll": "Alle {{count}} anzeigen", "note": "Für die Dividende muss man vor dem Ex-Tag kaufen. Beträge sind geschätzt aus der letzten Zahlung, vor Steuern."},
+    "dates": {
+      "title": "Nächste Termine",
+      "ex": "Ex-Dividende",
+      "earnings": "Quartalszahlen",
+      "approx": "ca. {{amount}}",
+      "showAll": "Alle {{count}} anzeigen",
+      "note": "Für die Dividende muss man vor dem Ex-Tag kaufen. Beträge sind geschätzt aus der letzten Zahlung, vor Steuern."
+    },
     "history": {
       "title": "Verlauf",
       "compare": "Vergleich",
@@ -533,7 +544,12 @@
       "rowSell": "Verkauf",
       "rowBuy": "Kauf",
       "feesIncluded": "im Kurs"
-    }
+    },
+    "showInUsd": "In US-Dollar anzeigen",
+    "showInEur": "In Euro anzeigen",
+    "currencySetUsd": "„{{name}}“ wird in US-Dollar angezeigt",
+    "currencySetEur": "„{{name}}“ wird in Euro angezeigt",
+    "currencyError": "Währung konnte nicht gespeichert werden"
   },
   "detail": {
     "closePrice": "Schlusskurs",
@@ -698,7 +714,8 @@
     "draggableItem": "verschiebbarer Wert",
     "addedByUser": "hinzugefügt von {{user}}",
     "removeSymbol": "{{symbol}} entfernen",
-    "tabNotes": "Notizen"
+    "tabNotes": "Notizen",
+    "tradingPrice": "Handelskurs {{price}} · Chart und Alarme in {{currency}}"
   },
   "apiKeys": {
     "section": "KI-Zugriff (MCP)",

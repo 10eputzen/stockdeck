@@ -304,3 +304,5 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 }
 .ptr svg { fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s ease; }
 .ptr.ready svg { stroke: var(--accent); transform: rotate(180deg); }
+/* Währung einer Gruppe, nur beim Bearbeiten sichtbar */
+.grouphead select.gh-currency { width: auto; min-height: 32px; padding: 2px 6px; font-size: 13px; }

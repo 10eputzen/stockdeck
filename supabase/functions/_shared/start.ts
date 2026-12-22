@@ -24,7 +24,7 @@ export class StartError extends Error {}
 export async function getStart(user: SupabaseClient, admin: SupabaseClient): Promise<StartData> {
   const [it, gr, sl, si, ad] = await Promise.all([
     user.from("watchlist_items").select("id, symbol, name, group_id, position").order("position"),
-    user.from("watchlist_groups").select("id, name, position, collapsed").order("position"),
+    user.from("watchlist_groups").select("id, name, position, collapsed, currency").order("position"),
     user
       .from("shared_lists")
       .select("id, name, owner_id, owner_name, members:shared_list_members(email)")

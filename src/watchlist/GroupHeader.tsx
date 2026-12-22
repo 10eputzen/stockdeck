@@ -12,6 +12,7 @@ export function GroupHeader({
   onRename,
   onStartEdit,
   onDelete,
+  onCurrency,
   onShare,
   sortable,
 }: {
@@ -22,6 +23,8 @@ export function GroupHeader({
   onRename: (name: string) => void
   onStartEdit: () => void
   onDelete: () => void
+  /** Anzeigewährung; `null` = Handelswährung */
+  onCurrency: (currency: string | null) => void
   /** Nur für den Admin: Gruppe zur geteilten Liste machen */
   onShare?: () => void
   sortable: Pick<ReturnType<typeof useSortable>, 'setActivatorNodeRef' | 'attributes' | 'listeners'>
@@ -57,6 +60,17 @@ export function GroupHeader({
       )}
       <span className="muted small-count">{count}</span>
       <span className="grow" />
+      <select
+        className="gh-tool gh-currency"
+        aria-label={t('watchlist.groupCurrencyAria', { name: group.name })}
+        title={t('watchlist.groupCurrencyTitle')}
+        value={group.currency ?? ''}
+        onChange={(e) => onCurrency(e.target.value || null)}
+      >
+        <option value="">{t('watchlist.currencyOriginal')}</option>
+        <option value="EUR">€</option>
+        <option value="USD">$</option>
+      </select>
       {onShare && (
         <button className="ghost icon gh-tool" aria-label={t('watchlist.shareGroupAria', { name: group.name })} title={t('watchlist.shareGroupTitle')} onClick={onShare}>
           <ShareIcon />

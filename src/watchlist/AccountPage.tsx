@@ -17,6 +17,8 @@ export function AccountPage({
   setCols,
   preferExt,
   setPreferExt,
+  totalCurrency,
+  setTotalCurrency,
   onToast,
   onOpen,
   onAddGroup,
@@ -30,6 +32,8 @@ export function AccountPage({
   setCols: (c: Columns) => void;
   preferExt: boolean;
   setPreferExt: (on: boolean) => void;
+  totalCurrency: string;
+  setTotalCurrency: (c: string) => void;
   onToast: (text: string) => void;
   onOpen: (symbol: string) => void;
   onAddGroup: () => void;
@@ -75,6 +79,16 @@ export function AccountPage({
             <span className="muted small hintline">{t("watchlist.preferExtHint")}</span>
           </span>
         </label>
+        <div className="total-currency">
+          <span>{t("watchlist.totalIn")}</span>
+          <div className="seg" role="group" aria-label={t("watchlist.totalIn")}>
+            {["EUR", "USD"].map((c) => (
+              <button key={c} className={totalCurrency === c ? "on" : ""} aria-pressed={totalCurrency === c} aria-label={c} onClick={() => setTotalCurrency(c)}>
+                {c === "EUR" ? "€" : "$"}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
       <div className="mcard">
         <button className="mitem danger" onClick={onSignOut}>
