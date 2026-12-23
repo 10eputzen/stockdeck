@@ -76,11 +76,11 @@ function usePortfolio(userId: string) {
     const rates = fx?.rates ?? readCache<Data>(key)?.fx ?? { EUR: 1 }
     const symbols = [...new Set(holdings(txs, rates).filter((h) => h.quantity > 0).map((h) => h.symbol))]
     const chunks = chunk(symbols)
-    const [qs, ps] = await Promise.all([
-      // Gespeicherte Kurse sofort, die veralteten unten kurz danach frisch
-      Promise.all(chunks.map((c) => fetchQuotes(c, { start: true }).catch(() => []))).then((r) => r.flat()),
-      Promise.all(chunks.map((c) => fetchProfiles(c).catch(() => []))).then((r) => r.flat()),
-    ])
+    const byKey = <T extends { symbol: string }>(list: T[]) => Object.fromEntries(list.map((x) => [x.symbol, x]))
+    // Logos und Namen sind Zierde und dürfen nachkommen, die Zahlen warten nicht darauf
+    const profiles = Promise.all(chunks.map((c) => fetchProfiles(c).catch(() => []))).then((r) => byKey(r.flat()))
+    // Gespeicherte Kurse sofort, die veralteten unten kurz danach frisch
+    const qs = (await Promise.all(chunks.map((c) => fetchQuotes(c, { start: true }).catch(() => [])))).flat()
     setError(null)
     lastLoaded.set(key, Date.now())
     setData((old) => ({
@@ -88,15 +88,17 @@ function usePortfolio(userId: string) {
       txs,
       fx: rates,
       // Fehlt ein Kurs gerade, den letzten bekannten behalten
-      quotes: { ...(old?.quotes ?? {}), ...Object.fromEntries(qs.map((q) => [q.symbol, q])) },
-      profiles: { ...(old?.profiles ?? {}), ...Object.fromEntries(ps.map((p) => [p.symbol, p])) },
+      quotes: { ...(old?.quotes ?? {}), ...byKey(qs) },
+      profiles: old?.profiles ?? {},
     }))
+    const addProfiles = profiles.then((ps) => setData((old) => old && { ...old, profiles: { ...old.profiles, ...ps } }))
     const stale = staleSymbols(symbols, qs)
-    if (stale.length === 0) return
+    if (stale.length === 0) return addProfiles
     await afterServerRefresh()
     const fresh = (await Promise.all(chunk(stale).map((c) => fetchQuotes(c).catch(() => [])))).flat()
     if (fresh.length)
-      setData((old) => old && { ...old, quotes: { ...old.quotes, ...Object.fromEntries(fresh.map((q) => [q.symbol, q])) } })
+      setData((old) => old && { ...old, quotes: { ...old.quotes, ...byKey(fresh) } })
+    await addProfiles
   }, [key, t])
   const load = useCallback(async () => {
     setRefreshing(true)
@@ -158,7 +160,8 @@ export function PortfolioPage({
   const listView = activityView || taxView
   const { confirm, prompt } = useDialogs()
   const [dialog, setDialog] = useState<null | 'tx' | 'csv'>(null)
-  const quotes = useMemo(() => (data ? applyExt(data.quotes, preferExt) : undefined), [data, preferExt])
+  const rawQuotes = data?.quotes
+  const quotes = useMemo(() => rawQuotes && applyExt(rawQuotes, preferExt), [rawQuotes, preferExt])
   const methods = useMemo(() => costMethodsOf(data?.portfolios ?? []), [data?.portfolios])
   const { view, total: totalCur, totalPending, pending } = useValues({
     txs: data?.txs,

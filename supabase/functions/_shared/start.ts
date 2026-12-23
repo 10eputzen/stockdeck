@@ -21,8 +21,13 @@ export type StartData = {
 /** Fehler beim Lesen der eigenen Liste; die App zeigt dann ihren gespeicherten Stand. */
 export class StartError extends Error {}
 
-export async function getStart(user: SupabaseClient, admin: SupabaseClient): Promise<StartData> {
-  const [it, gr, sl, si, ad] = await Promise.all([
+/** Nutzer ohne Zugang. */
+export class ForbiddenError extends Error {}
+
+/** `access`: Zugangsprüfung, läuft neben den Listenabfragen (die schützt ohnehin Row Level Security) und zählt vor den Kursen. */
+export async function getStart(user: SupabaseClient, admin: SupabaseClient, access: PromiseLike<boolean>): Promise<StartData> {
+  const [allowed, it, gr, sl, si, ad] = await Promise.all([
+    access,
     user.from("watchlist_items").select("id, symbol, name, group_id, position").order("position"),
     user.from("watchlist_groups").select("id, name, position, collapsed, currency").order("position"),
     user
@@ -35,6 +40,7 @@ export async function getStart(user: SupabaseClient, admin: SupabaseClient): Pro
       .order("position"),
     user.rpc("is_admin"),
   ]);
+  if (!allowed) throw new ForbiddenError();
   if (it.error || gr.error) throw new StartError(String((it.error ?? gr.error)?.message));
   const sharedOk = !sl.error && !si.error;
   const items = (it.data ?? []) as { symbol: string }[];

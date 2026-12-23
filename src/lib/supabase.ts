@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { CloseSeries } from '../../supabase/functions/_shared/closeMerge.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
@@ -146,6 +147,31 @@ export type ChartData = {
   /** Splits im Zeitraum (Unix-Sekunden, Faktor neu/alt), Kurse sind bereinigt */
   splits?: { t: number; factor: number }[]
 }
+
+/** Höchstzahl Werte je Aufruf von `closes` (Grenze der market-Function). */
+const HISTORY_CHUNK = 40
+
+/**
+ * Tägliche Schlusskurse vieler Werte ab `from`. Werte ohne Kurse fehlen in `series`; `failed` nennt die Werte,
+ * deren Abruf gescheitert ist.
+ */
+export async function fetchCloses(symbols: string[], from: string): Promise<{ series: Record<string, CloseSeries>; failed: string[] }> {
+  const chunks = Array.from({ length: Math.ceil(symbols.length / HISTORY_CHUNK) }, (_, i) => symbols.slice(i * HISTORY_CHUNK, (i + 1) * HISTORY_CHUNK))
+  const failed: string[] = []
+  const parts = await Promise.all(
+    chunks.map((c) =>
+      market<{ series: Record<string, CloseSeries> }>({ action: 'closes', symbols: c, from }).then(
+        (d) => d.series,
+        () => {
+          failed.push(...c)
+          return {}
+        },
+      ),
+    ),
+  )
+  return { series: Object.assign({}, ...parts), failed }
+}
+
 export type NewsItem = { time: string; headline: string; source: string; summary: string; url: string; image: string | null }
 
 export const fetchChart = (symbol: string, range: ChartRange, before?: number) =>

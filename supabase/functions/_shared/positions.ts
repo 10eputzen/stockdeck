@@ -105,17 +105,30 @@ export function holdings(txs: Tx[], fx: FxRates, today?: string, methods?: CostM
   return replay(txs, fx, today, undefined, methods);
 }
 
-/** Die Rechenschleife hinter `holdings`; `onEvent` bekommt jede Transaktion in Rechenreihenfolge. */
-export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxEvent) => void, methods?: CostMethods): Holding[] {
-  const sorted = [...txs].sort((a, b) =>
+/** Rechenreihenfolge: Datum, am selben Tag Zugang vor Abgang, dann Anlage. */
+export const sortTxs = (txs: Tx[]): Tx[] =>
+  [...txs].sort((a, b) =>
     a.date !== b.date
       ? a.date.localeCompare(b.date)
       : RANK[a.type] - RANK[b.type] || String(a.created_at ?? "").localeCompare(String(b.created_at ?? ""))
   );
+
+/** Die Rechenschleife hinter `holdings`; `onEvent` bekommt jede Transaktion in Rechenreihenfolge. */
+export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxEvent) => void, methods?: CostMethods): Holding[] {
+  const r = replayer(fx, today, onEvent, methods);
+  for (const t of sortTxs(txs)) r.apply(t);
+  return [...r.holdings.values()];
+}
+
+/**
+ * Schrittweise Rechnung: `apply` bucht die nächste Transaktion (Reihenfolge wie `sortTxs`), `holdings` ist der laufende
+ * Stand je `Depot|Symbol`. So rechnet der Depotverlauf jeden Tag weiter, statt für jeden Tag von vorn zu beginnen.
+ */
+export function replayer(fx: FxRates, today?: string, onEvent?: (e: TxEvent) => void, methods?: CostMethods) {
   const map = new Map<string, Holding>();
   // FIFO-Depots: Kaufposten je Depot und Symbol (bei Durchschnittskosten leer)
   const lots = new Map<string, Lot[]>();
-  for (const t of sorted) {
+  const apply = (t: Tx) => {
     const key = `${t.portfolio_id}|${t.symbol}`;
     let h = map.get(key);
     if (!h) {
@@ -208,8 +221,8 @@ export function replay(txs: Tx[], fx: FxRates, today?: string, onEvent?: (e: TxE
       ev.quantity_after = h.quantity;
       onEvent(ev);
     }
-  }
-  return [...map.values()];
+  };
+  return { apply, holdings: map as ReadonlyMap<string, Holding> };
 }
 
 export type ClosedPosition = {

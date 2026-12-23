@@ -5,6 +5,7 @@
 //    | { action: "fx" } | { action: "fx_series", from, currencies } | { action: "resolve", isins: string[] }
 //    | { action: "start" } (Liste, Gruppen, geteilte Listen, Admin-Recht, Kurse in einem Aufruf)
 //    | { action: "extras", symbols: string[] } (Logos, Quartalstermine, Signale in einem Aufruf)
+//    | { action: "closes", symbols: string[], from } (Kursreihen für den Depotverlauf, bis 40 Werte)
 //    | { action: "market_map" } (gemeinsamer Schnappschuss der größten US-Werte, höchstens alle 5 min neu)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getProfiles, getQuotes, searchSymbols, SYMBOL_RE } from "../_shared/finnhub.ts";
@@ -14,7 +15,8 @@ import { getEvents, getMetrics } from "../_shared/fundamentals.ts";
 import { getFx, getFxSeries, resolveIsins } from "../_shared/portfolio.ts";
 import { getSignals } from "../_shared/signals.ts";
 import { isAllowedOrigin } from "../_shared/cors.ts";
-import { getExtras, getStart, StartError } from "../_shared/start.ts";
+import { ForbiddenError, getExtras, getStart, StartError } from "../_shared/start.ts";
+import { getCloseHistory } from "../_shared/closeHistory.ts";
 import { getMarketMap } from "../_shared/marketMap/service.ts";
 
 // Nur die eigene App darf aus dem Browser zugreifen (App-Domain inkl. Vorschau-Subdomains, lokal).
@@ -43,22 +45,24 @@ Deno.serve(async (req) => {
   const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
-  const { data: allowed, error: authError } = await userClient.rpc("is_allowed");
-  if (authError || allowed !== true) return json({ error: "forbidden" }, 403);
+  const access = userClient.rpc("is_allowed").then(({ data, error }) => !error && data === true);
 
   let body: { action?: string; symbols?: unknown; swr?: unknown; start?: unknown; q?: unknown; symbol?: unknown; range?: unknown; before?: unknown; offset?: unknown; isins?: unknown; from?: unknown; currencies?: unknown };
   try {
     body = await req.json();
   } catch {
-    return json({ error: "bad json" }, 400);
+    return (await access) ? json({ error: "bad json" }, 400) : json({ error: "forbidden" }, 403);
   }
+  // Der App-Start prüft den Zugang neben den Listenabfragen (spart einen Weg zur Datenbank), alles andere vorher
+  if (body?.action !== "start" && !(await access)) return json({ error: "forbidden" }, 403);
 
   try {
     if (body.action === "start") {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       try {
-        return json(await getStart(userClient, admin));
+        return json(await getStart(userClient, admin, access));
       } catch (e) {
+        if (e instanceof ForbiddenError) return json({ error: "forbidden" }, 403);
         if (e instanceof StartError) return json({ error: "list" }, 500);
         throw e;
       }
@@ -66,6 +70,12 @@ Deno.serve(async (req) => {
     if (body.action === "extras") {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       return json(await getExtras(admin, Array.isArray(body.symbols) ? body.symbols : []));
+    }
+    if (body.action === "closes") {
+      const from = String(body.from ?? "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(Date.parse(from))) return json({ error: "from" }, 400);
+      const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      return json({ series: await getCloseHistory(admin, Array.isArray(body.symbols) ? body.symbols : [], from) });
     }
     if (body.action === "market_map") {
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);

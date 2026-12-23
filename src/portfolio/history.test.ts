@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Tx } from '../../supabase/functions/_shared/positions.ts'
-import { buildHistory, closeAt, fxSeriesToHistory, mergeCloses, neededRanges, prependBars, rangeStart, slice, thin, tradingDays } from './history'
+import { mergeCloses, neededRanges, prependBars } from '../../supabase/functions/_shared/closeMerge.ts'
+import { buildHistory, closeAt, fxSeriesToHistory, rangeStart, slice, thin, tradingDays } from './history'
 
 const tx = (p: Partial<Tx>): Tx => ({ portfolio_id: 'p', symbol: 'AAA', type: 'buy', date: '2026-01-02', quantity: 1, price: 10, currency: 'EUR', fees: 0, taxes: 0, ...p })
 const eur = () => 'EUR'
