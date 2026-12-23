@@ -1,9 +1,9 @@
 // Depotverlauf: Wert und Einstand je Tag aus Transaktionen und historischen Schlusskursen.
 // Reine Rechnung ohne Netz, damit sie testbar bleibt; das Laden steckt in useHistory.ts.
-import { holdings, replay, toEur, type CostMethods, type FxRates, type Tx } from '../../supabase/functions/_shared/positions.ts'
+import { replay, replayer, sortTxs, toEur, type CostMethods, type FxRates, type Tx } from '../../supabase/functions/_shared/positions.ts'
+import type { Closes, Split } from '../../supabase/functions/_shared/closeMerge.ts'
 
-/** Schlusskurse eines Symbols, aufsteigend nach Datum (YYYY-MM-DD). */
-export type Closes = { date: string; close: number }[]
+export type { Closes, Split }
 
 /**
  * `netIn`: bis zu diesem Tag netto ins Depot geflossenes Geld (Käufe minus Verkaufserlöse, Umbuchungen zum Kurswert),
@@ -16,8 +16,6 @@ export type HistPoint = { date: string; value: number; invested: number; netIn: 
 export type FxHistory = Record<string, Closes>
 
 export type HistRange = '1mo' | '6mo' | '1y' | 'max'
-
-export type Split = { date: string; factor: number }
 
 const EPS = 1e-6
 
@@ -83,7 +81,7 @@ export function buildHistory(
   fxHist: FxHistory = {},
 ): HistPoint[] {
   if (!txs.length || !dates.length) return []
-  const sorted = [...txs].sort((a, b) => a.date.localeCompare(b.date))
+  const sorted = sortTxs(txs)
   const fxCache = new Map<string, FxRates>()
   const fxAt = (date: string) => {
     let r = fxCache.get(date)
@@ -135,19 +133,24 @@ export function buildHistory(
   let k = 0
   const last = dates[dates.length - 1]
   const out: HistPoint[] = []
+  // Beide Rechnungen laufen von Tag zu Tag weiter (je Tag neu zu beginnen kostete bei Hunderten Buchungen Sekunden)
+  const overview = replayer(fx, undefined, undefined, methods)
+  // Einstand und Ergebnis zum Devisenkurs der Buchung, je Depot und Symbol
+  const atBooking = replayer(fx, undefined, undefined, methods)
   let n = 0
   for (const date of dates) {
-    while (n < sorted.length && sorted[n].date <= date) n++
+    for (; n < sorted.length && sorted[n].date <= date; n++) {
+      overview.apply(sorted[n])
+      atBooking.apply(booked[n])
+    }
     while (k < shifts.length && shifts[k].date <= date) shifted += shifts[k++].amount
     if (n === 0) continue
     const dayFx = date === last ? fx : fxAt(date)
-    // Einstand und Ergebnis zum Devisenkurs der Buchung, je Depot und Symbol
-    const atBooking = new Map(holdings(booked.slice(0, n), fx, undefined, methods).map((h) => [`${h.portfolio_id}|${h.symbol}`, h]))
     let value = 0
     let invested = 0
     let netIn = -shifted
-    for (const h of holdings(sorted.slice(0, n), fx, undefined, methods)) {
-      const b = atBooking.get(`${h.portfolio_id}|${h.symbol}`)
+    for (const [key, h] of overview.holdings) {
+      const b = atBooking.holdings.get(key)
       if (b && Number.isFinite(b.realized)) netIn -= b.realized
       if (h.quantity < EPS || !Number.isFinite(h.cost)) continue
       let v: number
@@ -209,56 +212,6 @@ export function slice(points: HistPoint[], from: string) {
   // Bezugsgröße: Startwert plus neu eingezahltes Kapital (einfache Näherung ohne Zeitgewichtung)
   const basis = a.value + Math.max(0, netIn)
   return { points: pts, gain, gainPct: basis > 0 ? gain / basis : null }
-}
-
-/** Welche Kurs-Zeiträume für Daten ab `first` nötig sind: 1 Jahr täglich, älter wöchentlich bzw. monatlich. */
-export function neededRanges(first: string, today: string): ('1y' | '5y' | 'max')[] {
-  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 864e5
-  return days <= 360 ? ['1y'] : days <= 5 * 365 ? ['1y', '5y'] : ['1y', '5y', 'max']
-}
-
-type Bars = {
-  bars: { t: number; c: number }[]
-  splits?: { t: number; factor: number }[]
-}
-
-/** Älteren Block Tageskerzen vor eine Tagesreihe setzen (nur Kerzen vor deren Beginn, Splits aus beiden). */
-export function prependBars<T extends Bars>(daily: T, older: Bars): T {
-  if (!older.bars.length) return daily
-  const start = daily.bars[0]?.t ?? Infinity
-  return {
-    ...daily,
-    bars: [...older.bars.filter((b) => b.t < start), ...daily.bars],
-    splits: [...(older.splits ?? []), ...(daily.splits ?? [])],
-  }
-}
-
-/**
- * Kerzen mehrerer Zeiträume (fein → grob) zu einer Tagesliste zusammenführen. Gröbere Daten
- * füllen nur die Zeit vor dem Beginn der feineren auf.
- */
-export function mergeCloses(sets: { bars: { t: number; c: number }[]; gmtoffset: number }[]): Closes {
-  const out: Closes = []
-  let start = '9999-12-31'
-  const day = (t: number, off: number) => new Date((t + off) * 1000).toISOString().slice(0, 10)
-  const before = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 864e5).toISOString().slice(0, 10)
-  sets.forEach((s, k) => {
-    const add: Closes = []
-    const bars = s.bars.filter((b) => Number.isFinite(b.c) && b.c > 0)
-    bars.forEach((b, i) => {
-      // Wochen-/Monatskerzen stehen auf dem Periodenbeginn, tragen aber den Schlusskurs: auf das Periodenende legen
-      const next = bars[i + 1]
-      let date = day(b.t, s.gmtoffset)
-      if (k > 0) date = next ? before(day(next.t, s.gmtoffset)) : date
-      if (k > 0 && date >= start) date = before(start)
-      if (date < start && date >= (add[add.length - 1]?.date ?? '') && add[add.length - 1]?.date !== date) add.push({ date, close: b.c })
-    })
-    if (add.length) {
-      out.unshift(...add)
-      start = add[0].date
-    }
-  })
-  return out
 }
 
 /**

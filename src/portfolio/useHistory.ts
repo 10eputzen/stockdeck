@@ -1,51 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { readCache, writeCache } from '../lib/cache'
-import { fetchChart, fetchFxSeries, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
+import { fetchCloses, fetchFxSeries, storedUser, type CostMethods, type FxRates, type Quote, type Transaction } from '../lib/supabase'
 import { displayCurrency, rebaseFx, rebaseHistory, txsIn } from './currency'
-import { buildHistory, fxSeriesToHistory, mergeCloses, neededRanges, prependBars, tradingDays, type Closes, type FxHistory, type HistPoint, type Split } from './history'
-
-/** Kursdaten je Symbol: Datum und Kurs als Spalten (kompakt), Kurswährung und Splits laut Yahoo. */
-type Series = { d: string[]; c: number[]; cur?: string | null; sp?: Split[] }
-/** Einmal pro Tag geladen; Symbole ohne Daten stehen mit leeren Spalten drin, damit sie nicht bei jedem Besuch neu laden. */
-type Stored = { v: 3; day: string; first: string; series: Record<string, Series> }
-
-const PARALLEL = 6
+import { closedSince, mergeStored, staleCloses, type StoredCloses, type StoredSeries } from './closeStore'
+import { buildHistory, fxSeriesToHistory, tradingDays, type FxHistory, type HistPoint } from './history'
 
 const today = () => new Date().toISOString().slice(0, 10)
-const toCloses = (s: Series): Closes => s.d.map((date, i) => ({ date, close: s.c[i] }))
-const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10)
 
-/** Aufgaben mit begrenzter Parallelität abarbeiten (schont die Edge Function und Yahoo). */
-async function pool<T>(items: T[], run: (item: T) => Promise<void>) {
-  let i = 0
-  await Promise.all(
-    Array.from({ length: Math.min(PARALLEL, items.length) }, async () => {
-      while (i < items.length) await run(items[i++])
-    }),
-  )
+/**
+ * Der gemerkte Stand ist groß (über 100 Werte, mehrere Jahre): je Seitenaufruf nur einmal aus dem Browser-Speicher lesen
+ * und zerlegen, danach gilt die Kopie hier.
+ */
+let memo: { key: string; stored: StoredCloses | null } | null = null
+function readStored(key: string): StoredCloses | null {
+  if (memo?.key !== key) memo = { key, stored: readCache<StoredCloses>(key) }
+  return memo.stored
 }
-
-/** Beginn des Nachlade-Blocks vor dem Jahr Tagesdaten: auf den Tag gerundet, damit der Server-Cache greift. */
-const olderBefore = (day: string) => Date.parse(`${day}T00:00:00Z`) / 1000 - 360 * 86400
-
-export async function loadSeries(symbol: string, ranges: ('1y' | '5y' | 'max')[], day: string): Promise<Series | null> {
-  // Reicht die Historie über ein Jahr zurück, zusätzlich zwei Jahre Tageskurse davor: sonst stammt der Ausgangspunkt
-  // von „1J“ (der Tag vor dem Zeitraum) aus Wochenkerzen, also aus einem Schlusskurs Tage später.
-  const [sets, older] = await Promise.all([
-    Promise.all(ranges.map((r) => fetchChart(symbol, r).catch(() => null))),
-    ranges.length > 1 ? fetchChart(symbol, '1y', olderBefore(day)).catch(() => null) : null,
-  ])
-  const got = sets.filter((s) => s != null)
-  if (!got.length) return null
-  if (sets[0] && older) sets[0] = prependBars(sets[0], older)
-  const all = sets.filter((s) => s != null)
-  const merged = mergeCloses(all)
-  // Splits aus allen Zeiträumen (gleicher Tag nur einmal); ältere Edge Functions liefern keine
-  const withSplits = all.filter((s) => Array.isArray(s.splits))
-  const sp = withSplits.length
-    ? [...new Map(withSplits.flatMap((s) => s.splits!).map((x) => [isoDay(x.t), { date: isoDay(x.t), factor: x.factor }])).values()]
-    : undefined
-  return { d: merged.map((c) => c.date), c: merged.map((c) => c.close), cur: all.find((s) => s.currency)?.currency ?? null, sp }
+function writeStored(key: string, stored: StoredCloses) {
+  memo = { key, stored }
+  writeCache(key, stored)
 }
 
 type FxSeries = Record<string, Record<string, number>>
@@ -87,7 +60,7 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
   const base = fx ? displayCurrency(total, fx) : 'EUR'
   // pfhist3: ältere Einträge enthalten Londoner Kurse in Pence (#80)
   const key = `pfhist3:${userId}`
-  const [series, setSeries] = useState<Record<string, Series> | null>(() => readCache<Stored>(key)?.series ?? null)
+  const [series, setSeries] = useState<Record<string, StoredSeries> | null>(() => readStored(key)?.series ?? null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -95,35 +68,34 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
   const first = relevant.reduce<string | null>((m, t) => (m == null || t.date < m ? t.date : m), null)
   const symbolKey = useMemo(() => [...new Set(relevant.map((t) => t.symbol))].sort().join(','), [relevant])
 
+  // Als Text, damit neu geladene, aber gleiche Buchungen eine laufende Anfrage nicht abbrechen und wiederholen
+  const closedKey = useMemo(() => JSON.stringify(closedSince(relevant)), [relevant])
+
   useEffect(() => {
     if (!first || !symbolKey) return
     const day = today()
-    const stored = readCache<Stored>(key)
-    const fresh = stored && stored.v === 3 && stored.day === day && stored.first <= first ? stored.series : {}
-    const missing = symbolKey.split(',').filter((s) => !fresh[s])
+    const stored = readStored(key)
+    const symbols = symbolKey.split(',')
+    const missing = staleCloses(symbols, stored, first, day, JSON.parse(closedKey))
     if (!missing.length) return
     let cancelled = false
     setLoading(true)
     setFailed(false)
-    const ranges = neededRanges(first, day)
-    const got: Record<string, Series> = { ...fresh }
-    let errors = 0
-    pool(missing, async (symbol) => {
-      const s = await loadSeries(symbol, ranges, day)
-      if (!s) errors++
-      got[symbol] = s ?? { d: [], c: [] }
-    }).then(() => {
+    fetchCloses(missing, first).then((res) => {
+      // Auch nach einem Tab-Wechsel merken, damit der nächste Besuch nicht von vorn lädt (nach dem Abmelden nicht)
+      if (cancelled && storedUser()?.id !== userId) return
+      const next = mergeStored(readStored(key), res, missing, first, day, cancelled ? undefined : symbols)
+      writeStored(key, next)
       if (cancelled) return
-      writeCache(key, { v: 3, day, first, series: got } satisfies Stored)
-      setSeries(got)
-      setFailed(errors === missing.length)
+      setSeries(next.series)
+      setFailed(!Object.values(next.series).some((s) => s.d.length))
       setLoading(false)
     })
     return () => {
       cancelled = true
       setLoading(false)
     }
-  }, [key, first, symbolKey])
+  }, [key, userId, first, symbolKey, closedKey])
 
   // Devisenkurse je Tag für alle Fremdwährungen der Kurse und Buchungen (Pence laufen über GBP)
   const currencies = useMemo(() => {
@@ -136,14 +108,17 @@ export function useHistory(userId: string, txs: Transaction[] | undefined, fx: F
   const points = useMemo<HistPoint[] | null>(() => {
     // Erst mit den Devisenkursen rechnen, sonst spränge der Zeitraumgewinn, sobald sie da sind
     if (!series || !first || !fx || !txs || (currencies.length > 0 && !fxHist)) return null
-    const closes = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, toCloses(v)]))
-    const splits = Object.fromEntries(Object.entries(series).map(([k, v]) => [k, v.sp]))
+    // Nur Werte aus den Buchungen: gemerkte Reihen gelöschter Buchungen brächten fremde Kurstage in die Kurve
+    const used = new Set(symbolKey.split(','))
+    const entries = Object.entries(series).filter(([s]) => used.has(s))
+    const closes = Object.fromEntries(entries.map(([k, v]) => [k, v.d.map((date, i) => ({ date, close: v.c[i] }))]))
+    const splits = Object.fromEntries(entries.map(([k, v]) => [k, v.sp]))
     const live = Object.fromEntries(Object.entries(quotes ?? {}).map(([s, q]) => [s, { price: q.price, currency: q.currency }]))
     // Währung: aktueller Kurs, sonst Kursdaten (auch für verkaufte Werte), sonst die der Transaktion
     const cur = (symbol: string, fallback: string) => quotes?.[symbol]?.currency ?? series[symbol]?.cur ?? fallback
     const hist = fxHist ?? {}
     return buildHistory(txsIn(txs, base, fx, hist), closes, rebaseFx(fx, base), cur, tradingDays(closes, first, today()), live, splits, methods, rebaseHistory(hist, base))
-  }, [series, first, fx, txs, quotes, methods, fxHist, currencies, base])
+  }, [series, symbolKey, first, fx, txs, quotes, methods, fxHist, currencies, base])
 
   const fxPending = currencies.length > 0 && !fxHist && !!first
   // Buchungen und Kurse in der Währung des Verlaufs, für Dividenden und Index-Vergleich der Karte

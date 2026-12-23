@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Stocks outside the US show key figures and the next earnings date (from Yahoo); uncertain dates read "expected" and send no push. Needs the migration `20261221000000_event_estimated` (deploy it first) and the updated `market`, `mcp` and `alerts` functions (#74).
 - The search finds German securities numbers (WKN), e.g. `703000`. Needs the updated `market` and `mcp` functions (#79).
 
+### Changed
+
+- The portfolio page is much faster. The history chart loads its prices in a few requests instead of several per stock, keeps them on the server and in the browser, and afterwards only fetches what is new (nothing for sold stocks). Its calculation no longer blocks the page, and values appear without waiting for logos. Needs the migration `20261223000000_symbol_history` and the updated `market` function (deploy both before the frontend).
+
 ### Fixed
 
 - Multi-day alerts for crypto wait until yesterday's closing price has arrived instead of comparing against the wrong day. Needs the updated `alerts` function (#77).
