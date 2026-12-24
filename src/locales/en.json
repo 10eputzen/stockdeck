@@ -385,7 +385,8 @@
         "6mo": "6M",
         "1y": "1Y",
         "max": "Max"
-      }
+      },
+      "points": "{{value}} pts"
     },
     "analysis": {
       "allocation": "Allocation",
@@ -549,7 +550,11 @@
     "showInEur": "Show in euros",
     "currencySetUsd": "“{{name}}” is now shown in US dollars",
     "currencySetEur": "“{{name}}” is now shown in euros",
-    "currencyError": "Could not save the currency"
+    "currencyError": "Could not save the currency",
+    "hideAmounts": "Hide amounts",
+    "revealTitle": "Amounts are hidden",
+    "revealMessage": "Show them to edit this booking?",
+    "revealConfirm": "Show amounts"
   },
   "detail": {
     "closePrice": "Close",
@@ -789,7 +794,8 @@
     "add": "Watchlist",
     "addHint": "Add to watchlist (Shift+Enter)",
     "nothing": "Nothing found",
-    "keys": "↑↓ select · Enter open · Shift+Enter add to watchlist · Esc close"
+    "keys": "↑↓ select · Enter open · Shift+Enter add to watchlist · Esc close",
+    "showAmounts": "Show amounts"
   },
   "notes": {
     "placeholder": "Why this stock? Thesis, reasons to buy, price targets, what to watch …",

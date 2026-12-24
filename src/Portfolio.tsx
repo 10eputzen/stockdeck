@@ -9,7 +9,8 @@ import { readCache, writeCache } from './lib/cache'
 import { usePortfolioView, type PfView } from './lib/nav'
 import { exportCsv } from './lib/csv'
 import { applyExt } from './lib/extQuote'
-import { money, pct } from './lib/format'
+import { useAmounts } from './lib/amounts'
+import { pct } from './lib/format'
 import {
   fetchFx,
   fetchProfiles,
@@ -33,6 +34,7 @@ import { ArchivedDepots } from './portfolio/ArchivedDepots'
 import { PfMenu, PosHead, PosRow, TotalsCard, type Mode } from './portfolio/Rows'
 import { pfDir as dirOf } from './portfolio/format'
 import { TxDialog } from './TxDialog'
+import { AmountsToggle } from './ui/AmountsToggle'
 import { useDialogs } from './ui/useDialogs'
 
 type Data = {
@@ -138,6 +140,7 @@ export function PortfolioPage({
   onToast: (text: string) => void
 }) {
   const { t } = useTranslation()
+  const { money } = useAmounts()
   const { data, setData, error, load, refreshing } = usePortfolio(userId)
   const [mode, setMode] = useState<Mode>(() => {
     try {
@@ -258,12 +261,15 @@ export function PortfolioPage({
   const activeDepots = data?.portfolios.filter((p) => !p.archived) ?? []
   const archivedDepots = data?.portfolios.filter((p) => p.archived) ?? []
   const viewSwitch = (
-    <div className={`seg pf-view ${narrow ? 'wide' : ''} ${listView ? 'solo' : ''}`} role="group" aria-label={t('portfolio.activity.viewAria')}>
-      {(['positions', 'activity', 'tax'] as PfView[]).map((v) => (
-        <button key={v} className={pfView === v ? 'on' : ''} aria-pressed={pfView === v} onClick={() => pfView !== v && setView(v)}>
-          {t(v === 'positions' ? 'portfolio.activity.tabPositions' : v === 'activity' ? 'portfolio.activity.tabActivity' : 'portfolio.tax.tab')}
-        </button>
-      ))}
+    <div className={`pf-viewrow ${listView ? 'solo' : ''}`}>
+      <div className={`seg pf-view ${narrow ? 'wide' : ''}`} role="group" aria-label={t('portfolio.activity.viewAria')}>
+        {(['positions', 'activity', 'tax'] as PfView[]).map((v) => (
+          <button key={v} className={pfView === v ? 'on' : ''} aria-pressed={pfView === v} onClick={() => pfView !== v && setView(v)}>
+            {t(v === 'positions' ? 'portfolio.activity.tabPositions' : v === 'activity' ? 'portfolio.activity.tabActivity' : 'portfolio.tax.tab')}
+          </button>
+        ))}
+      </div>
+      <AmountsToggle />
     </div>
   )
   return (

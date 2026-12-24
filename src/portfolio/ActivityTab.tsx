@@ -2,17 +2,19 @@ import type React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { activity, costMethodsOf, eventAmount, summarize, type TxEvent } from '../../supabase/functions/_shared/positions.ts'
-import { eur, eurSigned, isoDate, pct, price } from '../lib/format'
+import { amounts, isTotalPrice, useAmounts } from '../lib/amounts'
+import { isoDate, pct, price } from '../lib/format'
 import type { PfParams } from '../lib/nav'
 import type { Portfolio, Profile, Transaction } from '../lib/supabase'
 import { TX_LABEL } from '../lib/txLabels'
 import { TxDialog } from '../TxDialog'
 import { Logo } from '../ui/Logo'
 import { Sk } from '../ui/Skeleton'
+import { useRevealToEdit } from '../ui/useRevealToEdit'
 import { ActivityToolbar } from './ActivityToolbar'
 import { filterEvents, hasFilter, heldLabel, yearOf, type NameOf } from './activityFilter'
 import { ClosedPositions } from './ClosedPositions'
-import { pfDir as dirOf, qtyExact } from './format'
+import { pfDir as dirOf, qtyExact as ratio } from './format'
 
 const PAGE = 200
 
@@ -35,6 +37,8 @@ export function ActivityTab({
   onImport: () => void
 }) {
   const { t } = useTranslation()
+  const { eur, eurSigned } = useAmounts()
+  const reveal = useRevealToEdit()
   const [dialog, setDialog] = useState<null | 'new' | Transaction>(null)
   const [shown, setShown] = useState({ key: '', n: PAGE })
   const act = useMemo(() => (data ? activity(data.txs, data.fx, costMethodsOf(data.portfolios)) : null), [data])
@@ -120,7 +124,7 @@ export function ActivityTab({
                 logo={data.profiles[e.tx.symbol]?.logo_url}
                 fx={data.fx}
                 units={units}
-                onOpen={() => setDialog(e.tx as Transaction)}
+                onOpen={() => reveal(() => setDialog(e.tx as Transaction))}
               />
             ))}
           {data && events.length === 0 && (
@@ -186,6 +190,7 @@ function ActRow({
   onOpen?: () => void
 }) {
   const { t } = useTranslation()
+  const { eur, eurSigned, qtyExact, hidden } = useAmounts()
   const tx = e?.tx
   const amount = e && fx ? eventAmount(e, fx) : null
   const isSell = tx?.type === 'sell'
@@ -194,13 +199,17 @@ function ActRow({
     if ('key' in ev && ev.key && ev.key !== 'Enter') return
     onOpen?.()
   }
-  const qtyText = tx && tx.type !== 'dividend' && tx.type !== 'fee' ? (tx.type === 'split' ? `1:${qtyExact.format(tx.quantity)}` : qtyExact.format(tx.quantity)) : ''
+  const qtyText = tx && tx.type !== 'dividend' && tx.type !== 'fee' ? (tx.type === 'split' ? `1:${ratio.format(tx.quantity)}` : qtyExact.format(tx.quantity)) : ''
   const result =
     isSell && e?.realized != null && Number.isFinite(e.realized) ? (
+      hidden && e.realized_pct != null ? (
+        pct.format(e.realized_pct)
+      ) : (
       <>
         {eurSigned.format(e.realized)}
         {e.realized_pct != null && <span className="small act-pct">{pct.format(e.realized_pct)}</span>}
       </>
+      )
     ) : (
       '–'
     )
@@ -220,7 +229,7 @@ function ActRow({
           <span className="mprice">{tx ? (amount == null ? '–' : eur.format(amount)) : <Sk w={64} />}</span>
           {tx ? (
             isSell && e?.realized != null && Number.isFinite(e.realized) ? (
-              <span className={`pill ${dirOf(e.realized)}`}>{eurSigned.format(e.realized)}</span>
+              <span className={`pill ${dirOf(e.realized)}`}>{hidden && e.realized_pct != null ? pct.format(e.realized_pct) : eurSigned.format(e.realized)}</span>
             ) : (
               <span className="small">&nbsp;</span>
             )
@@ -248,7 +257,7 @@ function ActRow({
       <span className="cell ellipsis">{tx ? TX_LABEL[tx.type] : <Sk w={50} />}</span>
       {!oneDepot && <span className="cell ellipsis muted">{tx ? depot : <Sk w={60} />}</span>}
       <span className="cell num">{tx ? qtyText : <Sk w={40} />}</span>
-      <span className="cell num">{tx ? (tx.type === 'split' ? '' : price(tx.currency).format(tx.price)) : <Sk w={60} />}</span>
+      <span className="cell num">{tx ? (tx.type === 'split' ? '' : hidden && isTotalPrice(tx) ? amounts(true).money(tx.currency).format(tx.price) : price(tx.currency).format(tx.price)) : <Sk w={60} />}</span>
       <span className="cell num">{tx ? (amount == null ? '' : eur.format(amount)) : <Sk w={70} />}</span>
       <span className={`cell num ${isSell ? dirOf(e?.realized) : ''}`}>{tx ? (isSell ? result : '') : <Sk w={80} />}</span>
       <span className="cell num muted" title={held ? t('portfolio.activity.heldTip') : undefined}>

@@ -15,7 +15,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LOCALE } from '../i18n'
 import { alpha, themeColors } from '../lib/chartTheme'
-import { dirOf, isoDate, money as moneyFmt, moneyCompact, moneySigned, pct } from '../lib/format'
+import { useAmounts } from '../lib/amounts'
+import { dirOf, isoDate, moneyCompact, pct } from '../lib/format'
 import type { FxRates, Quote, Transaction } from '../lib/supabase'
 import { THEME_EVENT } from '../lib/theme'
 import { dividendEur } from './analysis'
@@ -69,7 +70,10 @@ export function HistoryCard({
   const { t } = useTranslation()
   const { points, first, loading, failed, empty, money } = useHistory(userId, txs, fx, quotes, methods, total)
   const cur = money?.base ?? 'EUR'
-  const fmt = moneyFmt(cur)
+  const a = useAmounts()
+  const fmt = a.money(cur)
+  const hiddenRef = useRef(a.hidden)
+  hiddenRef.current = a.hidden
   const [range, setRange] = useState<HistRange>(savedRange)
   const [hover, setHover] = useState<HistPoint | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -133,7 +137,7 @@ export function HistoryCard({
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: c.bg }, textColor: c.muted, fontFamily: 'inherit', attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: c.border } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.05 } },
+      rightPriceScale: { visible: !hiddenRef.current, borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.05 } },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
       crosshair: { mode: CrosshairMode.Magnet },
       handleScroll: false,
@@ -170,6 +174,11 @@ export function HistoryCard({
   }, [empty])
 
   useEffect(paint, [view, byDate])
+
+  // Ohne Preisachse gibt es auch keine Beschriftung am Fadenkreuz
+  useEffect(() => {
+    chart.current?.applyOptions({ rightPriceScale: { visible: !a.hidden } })
+  }, [a.hidden])
 
   const pick = (r: HistRange) => {
     setRange(r)
@@ -218,7 +227,13 @@ export function HistoryCard({
         </div>
         {view?.gain != null && (
           <span className={`pf-hist-gain num ${dirOf(view.gain)}`} title={t('portfolio.history.gainHint')}>
-            {moneySigned(cur).format(view.gain)} {view.gainPct != null && <span className="small">({pct.format(view.gainPct)})</span>}
+            {a.hidden && view.gainPct != null ? (
+              pct.format(view.gainPct)
+            ) : (
+              <>
+                {a.signed(cur).format(view.gain)} {view.gainPct != null && <span className="small">({pct.format(view.gainPct)})</span>}
+              </>
+            )}
           </span>
         )}
         <div className="ranges pf-hist-ranges" role="group" aria-label={t('portfolio.history.rangeAria')}>
@@ -236,7 +251,7 @@ export function HistoryCard({
         {failed && !loading && <p className="chart-cover msg muted">{t('portfolio.history.unavailable')}</p>}
       </div>
       {!(failed && !points) && (
-        <BenchmarkRows currency={cur} name={benchName} result={result} gain={view?.gain ?? null} dividends={view?.dividends ?? 0} drop={view?.drop ?? null} approximate={range === 'max'} ready={!!view} />
+        <BenchmarkRows currency={cur} name={benchName} result={result} gain={view?.gain ?? null} dividends={view?.dividends ?? 0} basis={view?.basis ?? null} drop={view?.drop ?? null} approximate={range === 'max'} ready={!!view} />
       )}
     </div>
   )

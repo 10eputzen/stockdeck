@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { costMethodsOf } from '../../supabase/functions/_shared/positions.ts'
-import { isoDate, money, moneySigned, pct, price } from '../lib/format'
+import { isTotalPrice, useAmounts } from '../lib/amounts'
+import { isoDate, money, pct, price } from '../lib/format'
 import { fetchFx, supabase, TX_COLS, type Portfolio, type Quote, type Transaction } from '../lib/supabase'
 import { TX_LABEL } from '../lib/txLabels'
 import { TxDialog } from '../TxDialog'
-import { pfDir as dirOf, qty, qtyExact } from './format'
+import { AmountsToggle } from '../ui/AmountsToggle'
+import { useRevealToEdit } from '../ui/useRevealToEdit'
+import { pfDir as dirOf, qtyExact as ratio } from './format'
 import { useValues } from './useValues'
 
 const NONE: Portfolio[] = []
@@ -13,6 +16,8 @@ const NONE: Portfolio[] = []
 /** Position und Transaktionen eines Werts über alle Depots; Transaktionen anlegen/bearbeiten. */
 export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }) {
   const { t } = useTranslation()
+  const a = useAmounts()
+  const reveal = useRevealToEdit()
   const [state, setState] = useState<{ portfolios: Portfolio[]; txs: Transaction[]; fx: Record<string, number> } | null>(null)
   const [edit, setEdit] = useState<Transaction | 'new' | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -40,13 +45,14 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
         ))}
       </div>
     )
+  const fmtTotal = (tx: Transaction) => a.money(tx.currency).format(tx.price)
   const positions = state.portfolios.flatMap((p) => view.byDepot[p.id]?.positions ?? [])
   const byPf = new Map(state.portfolios.map((p) => [p.id, p.name]))
   return (
     <div className="postab">
       {positions.map((p) => {
         const cur = view.byDepot[p.portfolio_id].currency
-        const fmt = money(cur)
+        const fmt = a.money(cur)
         const wait = pending.has(p.portfolio_id)
         const sk = <span className="sk sk-text" style={{ width: 80 }} />
         return (
@@ -54,12 +60,12 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
           <div className="metric range52">
             <span className="lbl">{byPf.get(p.portfolio_id)}</span>
             <span className="val">
-              {t('portfolio.sharesQty', { qty: qty.format(p.quantity) })} · {p.value == null ? '–' : fmt.format(p.value)}
+              {t('portfolio.sharesQty', { qty: a.qty.format(p.quantity) })} · {p.value == null ? '–' : fmt.format(p.value)}
             </span>
           </div>
           <div className="metric">
             <span className="lbl">{t('portfolio.avgCost')}</span>
-            <span className="val">{wait ? sk : fmt.format(p.cost / p.quantity)}</span>
+            <span className="val">{wait ? sk : money(cur).format(p.cost / p.quantity)}</span>
           </div>
           <div className="metric">
             <span className="lbl">{t('portfolio.totalCost')}</span>
@@ -68,7 +74,7 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
           <div className="metric">
             <span className="lbl">{t('portfolio.gainLoss')}</span>
             <span className={`val ${wait ? '' : dirOf(p.gain)}`}>
-              {wait ? sk : p.gain == null ? '–' : `${moneySigned(cur).format(p.gain)} (${p.gain_pct == null ? '' : pct.format(p.gain_pct)})`}
+              {wait ? sk : p.gain == null ? '–' : a.hidden && p.gain_pct != null ? pct.format(p.gain_pct) : `${a.signed(cur).format(p.gain)} (${p.gain_pct == null ? '' : pct.format(p.gain_pct)})`}
             </span>
           </div>
           <div className="metric">
@@ -82,6 +88,7 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
       {msg && <p className="small" role="status">{msg}</p>}
       <div className="listhead pt">
         <h2 className="mh2">{t('portfolio.transactions')}</h2>
+        <AmountsToggle />
         <button className="ghost" onClick={() => setEdit('new')}>
           {t('portfolio.addTx')}
         </button>
@@ -101,13 +108,13 @@ export function PositionTab({ symbol, quote }: { symbol: string; quote?: Quote }
             </thead>
             <tbody>
               {state.txs.map((tx) => (
-                <tr key={tx.id} tabIndex={0} onClick={() => setEdit(tx)} onKeyDown={(e) => e.key === 'Enter' && setEdit(tx)} title={t('portfolio.edit')}>
+                <tr key={tx.id} tabIndex={0} onClick={() => reveal(() => setEdit(tx))} onKeyDown={(e) => e.key === 'Enter' && reveal(() => setEdit(tx))} title={t('portfolio.edit')}>
                   <td>{isoDate(tx.date)}</td>
                   <td>{TX_LABEL[tx.type]}</td>
                   <td className="hide-sm">{byPf.get(tx.portfolio_id)}</td>
-                  <td className="num">{tx.quantity ? qtyExact.format(tx.quantity) : ''}</td>
-                  <td className="num">{tx.type === 'split' ? `1:${qtyExact.format(tx.quantity)}` : price(tx.currency).format(tx.price)}</td>
-                  <td className="num hide-sm">{tx.fees ? money(tx.currency).format(tx.fees) : ''}</td>
+                  <td className="num">{tx.quantity ? (tx.type === 'split' ? ratio : a.qtyExact).format(tx.quantity) : ''}</td>
+                  <td className="num">{tx.type === 'split' ? `1:${ratio.format(tx.quantity)}` : a.hidden && isTotalPrice(tx) ? fmtTotal(tx) : price(tx.currency).format(tx.price)}</td>
+                  <td className="num hide-sm">{tx.fees ? a.money(tx.currency).format(tx.fees) : ''}</td>
                 </tr>
               ))}
             </tbody>

@@ -2,12 +2,13 @@ import { Fragment, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ASSET_CLASSES, type AssetClass, type Realization, type TaxYearSummary } from '../../supabase/functions/_shared/fifo.ts'
 import { lang } from '../i18n'
-import { eur, eurSigned, isoDate } from '../lib/format'
+import { useAmounts } from '../lib/amounts'
+import { isoDate } from '../lib/format'
 import type { PfParams } from '../lib/nav'
 import type { Portfolio, Profile, Transaction } from '../lib/supabase'
 import { Logo } from '../ui/Logo'
 import { Sk } from '../ui/Skeleton'
-import { perShare, pfDir as dirOf, qtyExact } from './format'
+import { perShare, pfDir as dirOf } from './format'
 import { dividendsCsv, download, salesCsv, type TaxCsvLabels } from './taxExport'
 import { TaxPrint } from './TaxPrint'
 import { CLASS_ORDER, classesOf, defaultYear, FLAGS, foreignDepots, taxScope, taxYearList } from './taxView'
@@ -141,6 +142,7 @@ export function TaxTab({
 
 function SummaryCard({ s, clsLabel }: { s?: TaxYearSummary; clsLabel: (c: AssetClass) => string }) {
   const { t } = useTranslation()
+  const { eur, eurSigned } = useAmounts()
   if (!s)
     return (
       <div className="mcard tax-sum" aria-busy="true">
@@ -225,6 +227,7 @@ function DepotBlock({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<string | null>(null)
+  const { eur, eurSigned, qtyExact } = useAmounts()
   const net = Object.values(d.classes).reduce((s, c) => s + (c?.net ?? 0), 0)
   return (
     <div className="watch pf-list tax-depot">

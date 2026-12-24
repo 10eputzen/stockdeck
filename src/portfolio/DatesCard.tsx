@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readCache, writeCache } from '../lib/cache'
 import { shortDate } from '../lib/events'
-import { money } from '../lib/format'
+import { useAmounts } from '../lib/amounts'
 import { fetchDividends, fetchEvents, type Dividend, type EarningsEvent, type FxRates, type Portfolio, type Position, type Profile } from '../lib/supabase'
 import { isCrypto } from '../lib/symbols'
 import { Logo } from '../ui/Logo'
@@ -29,6 +29,7 @@ export function DatesCard({
   onOpen: (symbol: string) => void
 }) {
   const { t } = useTranslation()
+  const { money } = useAmounts()
   const active = new Set(portfolios.filter((p) => !p.archived).map((p) => p.id))
   const held = positions.filter((p) => active.has(p.portfolio_id) && p.quantity > 1e-6 && !isCrypto(p.symbol))
   const key = [...new Set(held.map((p) => p.symbol))].sort().join(',')

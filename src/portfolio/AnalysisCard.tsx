@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LOCALE } from '../i18n'
-import { money, money0 } from '../lib/format'
+import { useAmounts } from '../lib/amounts'
 import type { FxRates, Portfolio, Position, Profile, Transaction } from '../lib/supabase'
 import { allocation, dividendsByYear, trailingDividends, type AllocBy, type Slice } from './analysis'
 
@@ -72,8 +72,9 @@ export function AnalysisCard({
 }) {
   const { t } = useTranslation()
   const [by, setBy] = useState<AllocBy>(savedBy)
-  const whole = money0(currency)
-  const full = money(currency)
+  const a = useAmounts()
+  const whole = a.whole(currency)
+  const full = a.money(currency)
   const names = useMemo(() => new Map(portfolios.map((p) => [p.id, p.name])), [portfolios])
   const slices = useMemo(
     () => allocation(positions, by, (k) => (by === 'depot' ? (names.get(k) ?? '?') : k)).map((s) => (s.key === 'other' ? { ...s, label: t('portfolio.analysis.other') } : s)),
