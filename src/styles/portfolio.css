@@ -277,9 +277,9 @@ button.pf-legend-row:hover { background: var(--hover); }
 .row.tax-row .cell.act-sec { display: flex; align-items: baseline; gap: 6px; }
 .row.tax-row .cell.act-sec .ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.tax-divrow { --cols: 6.2rem minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr); cursor: default; }
-.tax-detail { padding: 8px 14px 12px 50px; display: grid; gap: 8px; border-bottom: 1px solid var(--border); }
+.tax-detail { padding: 8px 14px 12px 50px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--border); }
 .tax-detail .tax-table { max-width: 32rem; }
-.tax-cls select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
+.tax-cls select { max-width: 100%; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
 .tax-depot .row:last-child { border-bottom: 0; }
 .tax-table tr.tax-total td { font-weight: 600; border-top: 1px solid var(--line, currentColor); }
 .tax-depot .grouphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 14px; }
@@ -298,6 +298,29 @@ button.pf-legend-row:hover { background: var(--hover); }
 }
 
 /* Drucklayout des Steuerreports: nur beim Drucken sichtbar, alles andere ausgeblendet */
+/* Sechs Spalten passen nicht aufs Handy: je Buchung zwei Zeilen */
+@media (max-width: 520px) {
+  .tax-lots, .tax-lots tbody { display: block; }
+  .tax-lots thead { display: none; }
+  .tax-lots tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .tax-lots tr:last-child { border-bottom: 0; }
+  .tax-lots td { padding: 0; border: 0; }
+  /* Art · Datum · Betrag, darunter Stück × Kurs · Gebühren */
+  .tax-lots td:nth-child(1) { grid-area: 1 / 1; }
+  .tax-lots td:nth-child(2) { grid-area: 1 / 2; }
+  .tax-lots td:nth-child(6) { grid-area: 1 / 3; }
+  .tax-lots td:nth-child(3), .tax-lots td:nth-child(4), .tax-lots td:nth-child(5) { font-size: 0.8rem; color: var(--muted); }
+  .tax-lots td:nth-child(3) { grid-area: 2 / 1; }
+  /* .num erzwingt rechtsbündig */
+  .tax-lots td.num:nth-child(3), .tax-lots td.num:nth-child(4) { text-align: left !important; }
+  .tax-lots td:nth-child(3)::after { content: ' ×'; }
+  .tax-lots td:nth-child(4) { grid-area: 2 / 2; }
+  .tax-lots td:nth-child(5) { grid-area: 2 / 3; white-space: normal; }
+  .tax-lots td:nth-child(5)::before { content: attr(data-label) ' '; }
+  .tax-lots tr.tax-total { display: flex; justify-content: space-between; }
+  .tax-lots tr.tax-total td { border: 0; }
+}
+
 .tax-print { display: none; }
 @media print {
   @page { size: A4; margin: 14mm 12mm; }
