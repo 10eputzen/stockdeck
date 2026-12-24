@@ -385,7 +385,8 @@
         "6mo": "6M",
         "1y": "1J",
         "max": "Max"
-      }
+      },
+      "points": "{{value}} Pp."
     },
     "analysis": {
       "allocation": "Aufteilung",
@@ -549,7 +550,11 @@
     "showInEur": "In Euro anzeigen",
     "currencySetUsd": "„{{name}}“ wird in US-Dollar angezeigt",
     "currencySetEur": "„{{name}}“ wird in Euro angezeigt",
-    "currencyError": "Währung konnte nicht gespeichert werden"
+    "currencyError": "Währung konnte nicht gespeichert werden",
+    "hideAmounts": "Beträge ausblenden",
+    "revealTitle": "Beträge sind ausgeblendet",
+    "revealMessage": "Zum Bearbeiten dieser Buchung einblenden?",
+    "revealConfirm": "Einblenden"
   },
   "detail": {
     "closePrice": "Schlusskurs",
@@ -789,7 +794,8 @@
     "add": "Watchlist",
     "addHint": "Zur Watchlist hinzufügen (Umschalt+Enter)",
     "nothing": "Nichts gefunden",
-    "keys": "↑↓ wählen · Enter öffnen · Umschalt+Enter zur Watchlist · Esc schließen"
+    "keys": "↑↓ wählen · Enter öffnen · Umschalt+Enter zur Watchlist · Esc schließen",
+    "showAmounts": "Beträge einblenden"
   },
   "notes": {
     "placeholder": "Warum diese Aktie? These, Kaufgründe, Kursziele, worauf du achten willst …",

@@ -100,7 +100,8 @@ describe('Zeiträume', () => {
     expect(s.points).toHaveLength(3)
     expect(s.gain).toBe(20)
     expect(s.gainPct).toBeCloseTo(20 / 200)
-    expect(slice(pts, '2027-01-01')).toEqual({ points: [], gain: null, gainPct: null })
+    expect(s.basis).toBe(200)
+    expect(slice(pts, '2027-01-01')).toEqual({ points: [], gain: null, gainPct: null, basis: null })
   })
   it('zählt eine Ausbuchung zum Kurswert, nicht als Verlust', () => {
     // 10 zu 10 gekauft, auf 20 gestiegen, dann ohne Gegenbuchung ausgebucht (anderes Depot): vorher −100 im Zeitraum

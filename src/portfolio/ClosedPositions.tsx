@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ClosedPosition } from '../../supabase/functions/_shared/positions.ts'
-import { eur, eurSigned, isoDate } from '../lib/format'
+import { useAmounts } from '../lib/amounts'
+import { isoDate } from '../lib/format'
 import type { PfParams } from '../lib/nav'
 import { filterClosed, type NameOf } from './activityFilter'
 import { pfDir as dirOf } from './format'
@@ -21,6 +22,7 @@ export function ClosedPositions({
   oneDepot: boolean
 }) {
   const { t } = useTranslation()
+  const { eur, eurSigned } = useAmounts()
   const [open, setOpen] = useState(false)
   const rows = filterClosed(closed, params, nameOf)
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { getHideAmounts, setHideAmounts } from "../lib/hideAmounts";
 import { rank, type Entry } from "../lib/palette";
 import { searchSymbols, type SearchResult } from "../lib/supabase";
 import { isCrypto } from "../lib/symbols";
@@ -97,6 +98,7 @@ export function CommandPalette({
     const actions: Item[] = [
       { id: "a:group", group: "actions", label: t("palette.newGroup"), keywords: "gruppe group", run: done(onAddGroup) },
       { id: "a:import", group: "actions", label: t("palette.import"), keywords: "import csv tradingview", run: done(onImport) },
+      { id: "a:amounts", group: "actions", label: getHideAmounts() ? t("palette.showAmounts") : t("portfolio.hideAmounts"), keywords: "beträge betraege ausblenden einblenden amounts hide show privat", run: done(() => setHideAmounts(!getHideAmounts())) },
       { id: "a:theme", group: "actions", label: dark ? t("palette.themeLight") : t("palette.themeDark"), keywords: "theme thema hell dunkel light dark", run: done(() => setThemePref(dark ? "light" : "dark")) },
     ];
     // Ohne Suche: Bereiche und Aktionen zuerst, dann ein paar Werte

@@ -206,12 +206,12 @@ export function slice(points: HistPoint[], from: string) {
   const pts = i < 0 ? [] : points.slice(Math.max(0, i - 1))
   const a = pts[0]
   const b = pts[pts.length - 1]
-  if (!a || !b) return { points: pts, gain: null, gainPct: null }
+  if (!a || !b) return { points: pts, gain: null, gainPct: null, basis: null }
   const netIn = b.netIn - a.netIn
   const gain = b.value - a.value - netIn
   // Bezugsgröße: Startwert plus neu eingezahltes Kapital (einfache Näherung ohne Zeitgewichtung)
   const basis = a.value + Math.max(0, netIn)
-  return { points: pts, gain, gainPct: basis > 0 ? gain / basis : null }
+  return { points: pts, gain, gainPct: basis > 0 ? gain / basis : null, basis }
 }
 
 /**

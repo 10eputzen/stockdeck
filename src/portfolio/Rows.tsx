@@ -1,11 +1,12 @@
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { money, moneySigned, pct, price } from '../lib/format'
+import { amounts, useAmounts } from '../lib/amounts'
+import { pct, price } from '../lib/format'
 import type { CostMethod, Position, Totals } from '../lib/supabase'
 import { Logo } from '../ui/Logo'
 import { Sk } from '../ui/Skeleton'
-import { pfDir as dirOf, qty, share } from './format'
+import { pfDir as dirOf, share } from './format'
 
 export function PfMenu({ onRename, onExport, onDelete, onArchive, costMethod, onCostMethod, currency, onCurrency }: { onRename: () => void; onExport: () => void; onDelete: () => void; /** nur für Depots ohne offene Positionen */ onArchive?: () => void; costMethod: CostMethod; onCostMethod: () => void; currency: string; onCurrency: () => void }) {
   const { t } = useTranslation()
@@ -45,8 +46,18 @@ export function PfMenu({ onRename, onExport, onDelete, onArchive, costMethod, on
 
 export function TotalsCard({ t: tot, currency, pending }: { t?: Totals; currency: string; pending?: boolean }) {
   const { t } = useTranslation()
-  const fmt = money(currency)
-  const signed = moneySigned(currency)
+  const a = useAmounts()
+  const fmt = a.money(currency)
+  const signed = a.signed(currency)
+  /** Betrag mit Prozentwert daneben; ausgeblendet bleibt nur der Prozentwert */
+  const withPct = (abs: number, pc: number | null) =>
+    a.hidden && pc != null ? (
+      pct.format(pc)
+    ) : (
+      <>
+        {signed.format(abs)} {pc != null && <span className="small">({pct.format(pc)})</span>}
+      </>
+    )
   // Einstand und Gewinn warten ggf. noch auf die Devisen-Tageskurse
   const full = pending ? undefined : tot
   return (
@@ -59,9 +70,7 @@ export function TotalsCard({ t: tot, currency, pending }: { t?: Totals; currency
         <span className="lbl">{t('portfolio.today')}</span>
         <span className={`num ${dirOf(tot?.day)}`}>
           {tot ? (
-            <>
-              {signed.format(tot.day)} {tot.day_pct != null && <span className="small">({pct.format(tot.day_pct)})</span>}
-            </>
+            withPct(tot.day, tot.day_pct)
           ) : (
             <Sk w={90} />
           )}
@@ -71,9 +80,7 @@ export function TotalsCard({ t: tot, currency, pending }: { t?: Totals; currency
         <span className="lbl">{t('portfolio.gainLoss')}</span>
         <span className={`num ${dirOf(full?.gain)}`}>
           {full ? (
-            <>
-              {signed.format(full.gain)} {full.gain_pct != null && <span className="small">({pct.format(full.gain_pct)})</span>}
-            </>
+            withPct(full.gain, full.gain_pct)
           ) : (
             <Sk w={90} />
           )}
@@ -135,8 +142,11 @@ export function PosRow({
 }) {
   const { t } = useTranslation()
   const label = name ?? r?.name ?? r?.symbol
-  const fmt = money(currency)
-  const signed = moneySigned(currency)
+  const a = useAmounts()
+  const fmt = a.money(currency)
+  const signed = a.signed(currency)
+  // Ø-Einstand ist ein Betrag je Stück und bleibt sichtbar
+  const perShare = amounts(false).money(currency)
   const avg = r && r.quantity > 0 ? r.cost / r.quantity : null
   const waiting = pending && mode === 'total'
   const open = (e: { key?: string } | React.MouseEvent) => {
@@ -148,13 +158,17 @@ export function PosRow({
         {r ? <Logo symbol={r.symbol} url={logo} size={36} /> : <span className="logo lg sk" />}
         <span className="mstack">
           <span className="sym ellipsis">{r ? label : <Sk w={90} />}</span>
-          <span className="muted small ellipsis">{r && !pending ? t('portfolio.mobileQtyAvg', { qty: qty.format(r.quantity), avg: fmt.format(avg ?? 0) }) : <Sk w="70%" />}</span>
+          <span className="muted small ellipsis">{r && !pending ? t('portfolio.mobileQtyAvg', { qty: a.qty.format(r.quantity), avg: perShare.format(avg ?? 0) }) : <Sk w="70%" />}</span>
         </span>
         <span className="mright num">
           <span className="mprice">{r ? (r.value == null ? '–' : fmt.format(r.value)) : <Sk w={64} />}</span>
           {r && !waiting ? (
             <span className={`pill ${dirOf(change(r, mode).abs)}`}>
-              {change(r, mode).abs == null ? t('portfolio.noQuote') : `${signed.format(change(r, mode).abs!)} · ${change(r, mode).pc == null ? '' : pct.format(change(r, mode).pc!)}`}
+              {change(r, mode).abs == null
+                ? t('portfolio.noQuote')
+                : a.hidden && change(r, mode).pc != null
+                  ? pct.format(change(r, mode).pc!)
+                  : `${signed.format(change(r, mode).abs!)} · ${change(r, mode).pc == null ? '' : pct.format(change(r, mode).pc!)}`}
             </span>
           ) : (
             <Sk w={72} />
@@ -174,14 +188,16 @@ export function PosRow({
           <Sk w="70%" />
         )}
       </span>
-      <span className="cell num">{r ? qty.format(r.quantity) : <Sk w={40} />}</span>
-      <span className="cell num">{r && !pending ? fmt.format(avg ?? 0) : <Sk w={60} />}</span>
+      <span className="cell num">{r ? a.qty.format(r.quantity) : <Sk w={40} />}</span>
+      <span className="cell num">{r && !pending ? perShare.format(avg ?? 0) : <Sk w={60} />}</span>
       <span className="cell num">{r ? (r.price == null ? '–' : price(r.currency).format(r.price)) : <Sk w={60} />}</span>
       <span className="cell num">{r ? (r.value == null ? '–' : fmt.format(r.value)) : <Sk w={70} />}</span>
       <span className={`cell num ${waiting ? '' : dirOf(r && change(r, mode).abs)}`}>
         {r && !waiting ? (
           change(r, mode).abs == null ? (
             '–'
+          ) : a.hidden && change(r, mode).pc != null ? (
+            pct.format(change(r, mode).pc!)
           ) : (
             <>
               {signed.format(change(r, mode).abs!)}

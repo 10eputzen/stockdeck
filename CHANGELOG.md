@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Hide amounts: an eye button on the portfolio page and in the position tab (also in the command palette) masks all sums and share counts, so you can show the app without showing how large your portfolio is. Percentages, weights, curves and prices stay. Saved per device; exports and the tax PDF keep the real numbers (#97).
 - Display currency (euro or US dollar) per portfolio (portfolio menu), per watchlist group (while editing) and for the total value (Account → Prices). The stock page uses the currency of the place it was opened from and shows the trading price below. Needs the migration `20261222000000_group_currency.sql` and a redeploy of the `market` function (#92).
 - Announced ex-dividend and payment dates on the stock page, and a list of upcoming dividend and earnings dates of held stocks on the portfolio page. Only dates the data source knows are shown, nothing is guessed. Needs the migration `20261221200000_dividends` (deploy it first) and the updated `market` function (#78).
 - New alert "moved by x % within n trading days", per stock or for the whole watchlist. Needs the migration `20261221100000_move_alert` (deploy it first) and the updated `alerts` function (#77).

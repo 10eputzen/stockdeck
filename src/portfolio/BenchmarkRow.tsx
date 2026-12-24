@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { LOCALE } from '../i18n'
-import { isoDate, money, moneySigned } from '../lib/format'
+import { useAmounts } from '../lib/amounts'
+import { isoDate, pct } from '../lib/format'
 import { BENCHMARKS, type BenchResult } from './benchmark'
 
+const points = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 const dropPct = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 })
 
 export function BenchmarkSelect({ value, onChange }: { value: string | null; onChange: (s: string | null) => void }) {
@@ -29,6 +31,7 @@ export function BenchmarkRows({
   result,
   gain,
   dividends,
+  basis,
   drop,
   approximate,
   ready,
@@ -39,11 +42,14 @@ export function BenchmarkRows({
   /** Depotgewinn im Zeitraum ohne Dividenden */
   gain: number | null
   dividends: number
+  /** Bezugsgröße des Zeitraums, für die Anteile bei ausgeblendeten Beträgen */
+  basis: number | null
   drop: { pct: number; from: string; to: string } | null
   approximate: boolean
   ready: boolean
 }) {
   const { t } = useTranslation()
+  const a = useAmounts()
   const compared = () => {
     if (!result || gain == null) return <span className="sk sk-text" style={{ width: 220 }} />
     if (!result.ok) {
@@ -51,17 +57,33 @@ export function BenchmarkRows({
       return t(result.reason === 'withdrawals' ? 'portfolio.history.compareWithdrawals' : 'portfolio.history.compareUnavailable')
     }
     const own = gain + dividends
+    // Ausgeblendet: beide Ergebnisse im Verhältnis zur selben Basis wie der Gewinn des Zeitraums
+    if (a.hidden && basis != null && basis > 0)
+      return (
+        <>
+          <span>
+            {t('portfolio.history.portfolio')} <strong>{pct.format(own / basis)}</strong>
+          </span>
+          <span>
+            {name} <strong>{pct.format(result.gain / basis)}</strong>
+          </span>
+          <span>
+            {t('portfolio.history.difference')} <strong>{t('portfolio.history.points', { value: points.format(((own - result.gain) / basis) * 100) })}</strong>
+          </span>
+        </>
+      )
+    const signed = a.signed(currency)
     return (
       <>
         <span>
-          {t('portfolio.history.portfolio')} <strong>{moneySigned(currency).format(own)}</strong>
-          {dividends !== 0 && ` (${t('portfolio.history.inclDividends', { amount: money(currency).format(dividends) })})`}
+          {t('portfolio.history.portfolio')} <strong>{signed.format(own)}</strong>
+          {dividends !== 0 && ` (${t('portfolio.history.inclDividends', { amount: a.money(currency).format(dividends) })})`}
         </span>
         <span>
-          {name} <strong>{moneySigned(currency).format(result.gain)}</strong>
+          {name} <strong>{signed.format(result.gain)}</strong>
         </span>
         <span>
-          {t('portfolio.history.difference')} <strong>{moneySigned(currency).format(own - result.gain)}</strong>
+          {t('portfolio.history.difference')} <strong>{signed.format(own - result.gain)}</strong>
         </span>
       </>
     )
