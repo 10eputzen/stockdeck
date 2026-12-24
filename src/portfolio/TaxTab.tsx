@@ -303,7 +303,7 @@ function DepotBlock({
                   )}
                   {isOpen && (
                     <div className="tax-detail">
-                      <table className="tax-table">
+                      <table className="tax-table tax-lots">
                         <thead>
                           <tr>
                             <th></th>
@@ -320,7 +320,7 @@ function DepotBlock({
                             <td>{isoDate(s.sale_date)}</td>
                             <td className="num">{qtyExact.format(s.quantity)}</td>
                             <td className="num">{s.quantity > 0 ? perShare.format((s.proceeds_eur + s.fees_eur) / s.quantity) : '–'}</td>
-                            <td className="num">{s.fees_eur ? eur.format(s.fees_eur) : '–'}</td>
+                            <td className="num" data-label={t('portfolio.tax.colFees')}>{s.fees_eur ? eur.format(s.fees_eur) : '–'}</td>
                             <td className="num">{eur.format(s.proceeds_eur)}</td>
                           </tr>
                           {s.lots.map((l, j) => (
@@ -332,7 +332,7 @@ function DepotBlock({
                               </td>
                               <td className="num">{qtyExact.format(l.quantity)}</td>
                               <td className="num">{l.quantity > 0 ? perShare.format(l.cost_eur / l.quantity) : '–'}</td>
-                              <td className="num muted">{t('portfolio.tax.feesIncluded')}</td>
+                              <td className="num muted" data-label={t('portfolio.tax.colFees')}>{t('portfolio.tax.feesIncluded')}</td>
                               <td className="num">{eur.format(-l.cost_eur)}</td>
                             </tr>
                           ))}
