@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js'
 import type { CloseSeries } from '../../supabase/functions/_shared/closeMerge.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string
@@ -78,9 +78,26 @@ export type SharedItem = {
 }
 export type SearchResult = { symbol: string; name: string }
 
+/** Abmelden nur auf diesem Gerät: andere Geräte und der MCP-Connector behalten ihre Sitzung (Standard wäre `global`). */
+export const signOutThisDevice = () => supabase.auth.signOut({ scope: 'local' })
+
 async function market<T>(body: object): Promise<T> {
+  // Ohne Sitzung würde supabase-js mit dem öffentlichen Schlüssel anfragen; die 403 darauf sähe wie „Kein Zugang“ aus
+  const { data: auth } = await supabase.auth.getSession()
+  if (!auth.session) {
+    // Nichts mehr gespeichert: zum Login. Sonst ließ sich das Token gerade nicht erneuern (offline), Sitzung behalten
+    if (!storedUser()) await signOutThisDevice()
+    throw new Error('no session')
+  }
   const { data, error } = await supabase.functions.invoke('market', { body })
-  if (error) throw error
+  if (error) {
+    // Token abgelehnt: erneuern; ist die Sitzung ungültig, meldet supabase-js ab und die App zeigt den Login
+    if (httpStatus(error) === 401) {
+      const { error: refresh } = await supabase.auth.refreshSession()
+      if (refresh && !isAuthRetryableFetchError(refresh)) await signOutThisDevice()
+    }
+    throw error
+  }
   return data as T
 }
 
