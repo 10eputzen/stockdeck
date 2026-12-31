@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Session } from '@supabase/supabase-js'
-import { storedUser, supabase } from './lib/supabase'
+import { signOutThisDevice, storedUser, supabase } from './lib/supabase'
 import { Watchlist } from './Watchlist'
 import { clearCache } from './lib/cache'
 import { disablePush, syncPushLang } from './lib/alerts'
@@ -40,7 +40,7 @@ export default function App() {
     await disablePush().catch(() => {})
     clearCache()
     window.history.replaceState(null, '', '/')
-    await supabase.auth.signOut()
+    await signOutThisDevice()
   }
 
   return (
